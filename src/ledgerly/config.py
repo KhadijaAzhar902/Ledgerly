@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = False
 
+    database_url: str = "sqlite+aiosqlite:///./ledgerly.db"
+
 
 @lru_cache
 def get_settings() -> Settings:
