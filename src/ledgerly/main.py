@@ -1,9 +1,23 @@
 """FastAPI application factory.  Run with:  uvicorn ledgerly.main:app --reload"""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from ledgerly import __version__
 from ledgerly.api import live
+from ledgerly.config import get_settings
+from ledgerly.db import create_all, get_engine
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    if settings.environment == "development":
+        await create_all()
+    yield
+    await get_engine().dispose()
 
 
 def create_app() -> FastAPI:
@@ -11,6 +25,7 @@ def create_app() -> FastAPI:
         title="Ledgerly API",
         version=__version__,
         description="Personal finance with AI receipt reading, auto-categorization and a finance assistant.",
+        lifespan=lifespan,
     )
     app.include_router(live.router)
     return app
