@@ -1,0 +1,41 @@
+"""FastAPI dependencies: database session and the signed-in user."""
+
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ledgerly.db import get_session
+from ledgerly.models import User
+from ledgerly.security import TokenError, decode_token
+
+oauth2 = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+UNAUTHORIZED = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="Not signed in",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
+
+async def user_from_token(session: AsyncSession, token: str | None) -> User:
+    if not token:
+        raise UNAUTHORIZED
+    try:
+        user_id = int(decode_token(token, "access"))
+    except (TokenError, ValueError) as exc:
+        raise UNAUTHORIZED from exc
+    user = await session.get(User, user_id)
+    if user is None or not user.is_active:
+        raise UNAUTHORIZED
+    return user
+
+
+async def get_current_user(session: SessionDep, token: Annotated[str | None, Depends(oauth2)]) -> User:
+    return await user_from_token(session, token)
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
