@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ledgerly import __version__
-from ledgerly.api import live
+from ledgerly.api import api_router, live
 from ledgerly.config import get_settings
 from ledgerly.db import create_all, get_engine
 
@@ -27,6 +27,7 @@ def create_app() -> FastAPI:
         description="Personal finance with AI receipt reading, auto-categorization and a finance assistant.",
         lifespan=lifespan,
     )
+    app.include_router(api_router)
     app.include_router(live.router)
     return app
 
