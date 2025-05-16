@@ -1,0 +1,46 @@
+import os
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+os.environ["LEDGERLY_ENVIRONMENT"] = "test"
+
+import httpx
+import pytest
+
+from ledgerly.config import get_settings
+from ledgerly.db import configure_engine
+from ledgerly.models import Base
+
+
+@pytest.fixture(autouse=True)
+async def database(tmp_path: Path) -> AsyncIterator[None]:
+    get_settings.cache_clear()
+    engine = configure_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    await engine.dispose()
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+async def client() -> AsyncIterator[httpx.AsyncClient]:
+    from ledgerly.main import app
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+async def register_and_login(client: httpx.AsyncClient, email: str = "ana@example.com") -> dict[str, str]:
+    password = "correct-horse-battery"
+    r = await client.post("/api/v1/auth/register", json={"email": email, "password": password})
+    assert r.status_code == 201, r.text
+    r = await client.post("/api/v1/auth/login", data={"username": email, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture
+async def auth(client: httpx.AsyncClient) -> dict[str, str]:
+    return await register_and_login(client)
