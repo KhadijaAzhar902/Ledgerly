@@ -45,3 +45,8 @@ async def test_refresh_token_flow(client: httpx.AsyncClient) -> None:
 
 def test_token_round_trip() -> None:
     assert decode_token(create_token("42")) == "42"
+
+
+async def test_update_profile(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+    r = await client.patch("/api/v1/auth/me", json={"full_name": "Ana", "base_currency": "EUR"}, headers=auth)
+    assert r.json()["base_currency"] == "EUR"

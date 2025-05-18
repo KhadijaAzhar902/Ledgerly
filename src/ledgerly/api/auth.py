@@ -12,6 +12,7 @@ from ledgerly.schemas.auth import (
     TokenPair,
     UserCreate,
     UserOut,
+    UserUpdate,
 )
 from ledgerly.security import TokenError, create_token, decode_token, hash_password, verify_password
 
@@ -74,4 +75,12 @@ async def refresh(data: RefreshRequest, session: SessionDep) -> TokenPair:
 
 @router.get("/me", response_model=UserOut)
 async def me(user: CurrentUser) -> User:
+    return user
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(data: UserUpdate, user: CurrentUser, session: SessionDep) -> User:
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(user, field, value)
+    await session.commit()
     return user

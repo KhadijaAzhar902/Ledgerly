@@ -20,6 +20,11 @@ class UserOut(ORMModel):
     created_at: datetime
 
 
+class UserUpdate(BaseModel):
+    full_name: str | None = Field(default=None, max_length=120)
+    base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
