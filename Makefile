@@ -1,0 +1,20 @@
+.PHONY: install lint format typecheck test run
+
+install:
+	uv venv && uv pip install -e ".[dev]"
+	pre-commit install
+
+lint:
+	ruff check src tests
+	ruff format --check src tests
+	mypy src
+
+format:
+	ruff check --fix src tests
+	ruff format src tests
+
+test:
+	pytest --cov --cov-report=term-missing
+
+run:
+	uvicorn ledgerly.main:app --reload
