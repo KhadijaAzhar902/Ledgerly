@@ -9,6 +9,7 @@ from ledgerly import __version__
 from ledgerly.api import api_router, live
 from ledgerly.config import get_settings
 from ledgerly.db import create_all, get_engine
+from ledgerly.middleware import RequestContextMiddleware
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
         description="Personal finance with AI receipt reading, auto-categorization and a finance assistant.",
         lifespan=lifespan,
     )
+    app.add_middleware(RequestContextMiddleware)
     app.include_router(api_router)
     app.include_router(live.router)
     return app
