@@ -9,6 +9,7 @@ from ledgerly import __version__
 from ledgerly.api import api_router, live
 from ledgerly.config import get_settings
 from ledgerly.db import create_all, get_engine
+from ledgerly.logging_config import setup_logging
 from ledgerly.middleware import RequestContextMiddleware
 
 
@@ -22,6 +23,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    settings = get_settings()
+    setup_logging(json_logs=settings.environment == "production")
     app = FastAPI(
         title="Ledgerly API",
         version=__version__,
