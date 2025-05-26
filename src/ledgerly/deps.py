@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ledgerly.db import get_session
 from ledgerly.models import User
+from ledgerly.models.base import Base
 from ledgerly.security import TokenError, decode_token
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
@@ -39,3 +40,11 @@ async def get_current_user(session: SessionDep, token: Annotated[str | None, Dep
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_owned[M: Base](session: AsyncSession, model: type[M], obj_id: int, user: User) -> M:
+    """Load a row by id, returning 404 if it does not exist or belongs to someone else."""
+    obj = await session.get(model, obj_id)
+    if obj is None or getattr(obj, "user_id", None) != user.id:
+        raise HTTPException(status_code=404, detail=f"{model.__name__} not found")
+    return obj
