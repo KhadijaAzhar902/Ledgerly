@@ -44,3 +44,12 @@ async def register_and_login(client: httpx.AsyncClient, email: str = "ana@exampl
 @pytest.fixture
 async def auth(client: httpx.AsyncClient) -> dict[str, str]:
     return await register_and_login(client)
+
+
+@pytest.fixture
+async def account_id(client: httpx.AsyncClient, auth: dict[str, str]) -> int:
+    r = await client.post(
+        "/api/v1/accounts", json={"name": "Checking", "opening_balance": "100.00"}, headers=auth
+    )
+    assert r.status_code == 201, r.text
+    return int(r.json()["id"])

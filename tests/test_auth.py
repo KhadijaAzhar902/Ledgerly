@@ -30,6 +30,12 @@ async def test_short_password_rejected(client: httpx.AsyncClient) -> None:
     assert r.status_code == 422
 
 
+async def test_requires_auth(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/api/v1/accounts")).status_code == 401
+    bad = {"Authorization": "Bearer not-a-token"}
+    assert (await client.get("/api/v1/accounts", headers=bad)).status_code == 401
+
+
 async def test_refresh_token_flow(client: httpx.AsyncClient) -> None:
     await register_and_login(client)
     r = await client.post(
