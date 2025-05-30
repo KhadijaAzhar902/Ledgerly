@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from ledgerly.models import AccountType
+from ledgerly.models import AccountType, CategoryKind
 from ledgerly.schemas.common import ORMModel
 
 CURRENCY = Field(default="USD", pattern=r"^[A-Z]{3}$")
@@ -30,3 +30,32 @@ class AccountOut(ORMModel):
     currency: str
     opening_balance: Decimal
     archived: bool
+
+
+# ---- categories ----
+class CategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    kind: CategoryKind = CategoryKind.EXPENSE
+    color: str = Field(default="#64748b", pattern=r"^#[0-9a-fA-F]{6}$")
+    parent_id: int | None = None
+
+
+class CategoryOut(ORMModel):
+    id: int
+    name: str
+    kind: CategoryKind
+    color: str
+    parent_id: int | None
+
+
+class RuleCreate(BaseModel):
+    category_id: int
+    pattern: str = Field(min_length=2, max_length=100)
+    priority: int = 0
+
+
+class RuleOut(ORMModel):
+    id: int
+    category_id: int
+    pattern: str
+    priority: int
