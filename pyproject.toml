@@ -1,6 +1,6 @@
 [project]
 name = "ledgerly"
-version = "0.0.1"
+version = "0.1.0"
 description = "AI-powered, self-hosted personal finance platform: budgets, receipts, recurring payments, investments and a natural-language finance assistant."
 readme = "README.md"
 license = { text = "MIT" }
