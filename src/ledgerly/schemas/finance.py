@@ -1,10 +1,11 @@
 """Request and response schemas for the finance API."""
 
+import datetime as dt
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from ledgerly.models import AccountType, CategoryKind
+from ledgerly.models import AccountType, CategoryKind, TransactionSource
 from ledgerly.schemas.common import ORMModel
 
 CURRENCY = Field(default="USD", pattern=r"^[A-Z]{3}$")
@@ -59,3 +60,39 @@ class RuleOut(ORMModel):
     category_id: int
     pattern: str
     priority: int
+
+
+# ---- transactions ----
+class TransactionCreate(BaseModel):
+    account_id: int
+    date: dt.date
+    amount: Decimal = Field(max_digits=14, decimal_places=2)
+    description: str = Field(min_length=1, max_length=255)
+    merchant: str = Field(default="", max_length=120)
+    category_id: int | None = None
+    notes: str = ""
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class TransactionUpdate(BaseModel):
+    date: dt.date | None = None
+    amount: Decimal | None = Field(default=None, max_digits=14, decimal_places=2)
+    description: str | None = Field(default=None, min_length=1, max_length=255)
+    merchant: str | None = None
+    category_id: int | None = None
+    notes: str | None = None
+    tags: list[str] | None = None
+
+
+class TransactionOut(ORMModel):
+    id: int
+    account_id: int
+    category_id: int | None
+    date: dt.date
+    amount: Decimal
+    currency: str
+    description: str
+    merchant: str
+    notes: str
+    tags: list[str]
+    source: TransactionSource
