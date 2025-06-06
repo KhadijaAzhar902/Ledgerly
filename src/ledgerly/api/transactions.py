@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import Select, func, or_, select
 
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
@@ -13,6 +13,7 @@ from ledgerly.schemas.common import Page
 from ledgerly.schemas.finance import (
     TransactionCreate,
     TransactionOut,
+    TransactionUpdate,
 )
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -96,3 +97,32 @@ async def create_transaction(data: TransactionCreate, user: CurrentUser, session
     session.add(tx)
     await session.commit()
     return tx
+
+
+@router.get("/{tx_id}", response_model=TransactionOut)
+async def get_transaction(tx_id: int, user: CurrentUser, session: SessionDep) -> Transaction:
+    return await get_owned(session, Transaction, tx_id, user)
+
+
+@router.patch("/{tx_id}", response_model=TransactionOut)
+async def update_transaction(
+    tx_id: int, data: TransactionUpdate, user: CurrentUser, session: SessionDep
+) -> Transaction:
+    tx = await get_owned(session, Transaction, tx_id, user)
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("category_id") is not None:
+        await get_owned(session, Category, changes["category_id"], user)
+    for field, value in changes.items():
+        if field in {"date", "amount", "description"} and value is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field} cannot be empty")
+        setattr(tx, field, value)
+    await session.commit()
+    return tx
+
+
+@router.delete("/{tx_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_transaction(tx_id: int, user: CurrentUser, session: SessionDep) -> Response:
+    tx = await get_owned(session, Transaction, tx_id, user)
+    await session.delete(tx)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
