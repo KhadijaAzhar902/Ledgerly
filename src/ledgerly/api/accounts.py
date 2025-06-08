@@ -1,21 +1,35 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Account
-from ledgerly.schemas.finance import AccountCreate, AccountOut, AccountUpdate
+from ledgerly.models import Transaction as Tx
+from ledgerly.schemas.finance import AccountCreate, AccountOut, AccountUpdate, AccountWithBalance
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 
-@router.get("", response_model=list[AccountOut])
+async def balance_of(session: AsyncSession, account: Account) -> Decimal:
+    total = await session.scalar(
+        select(func.coalesce(func.sum(Tx.amount), 0)).where(Tx.account_id == account.id)
+    )
+    return (Decimal(account.opening_balance) + Decimal(total or 0)).quantize(Decimal("0.01"))
+
+
+@router.get("", response_model=list[AccountWithBalance])
 async def list_accounts(
     user: CurrentUser, session: SessionDep, include_archived: bool = False
-) -> list[Account]:
+) -> list[AccountWithBalance]:
     query = select(Account).where(Account.user_id == user.id).order_by(Account.name)
     if not include_archived:
         query = query.where(Account.archived.is_(False))
-    return list(await session.scalars(query))
+    return [
+        AccountWithBalance(**AccountOut.model_validate(a).model_dump(), balance=await balance_of(session, a))
+        for a in await session.scalars(query)
+    ]
 
 
 @router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
@@ -26,9 +40,12 @@ async def create_account(data: AccountCreate, user: CurrentUser, session: Sessio
     return account
 
 
-@router.get("/{account_id}", response_model=AccountOut)
-async def get_account(account_id: int, user: CurrentUser, session: SessionDep) -> Account:
-    return await get_owned(session, Account, account_id, user)
+@router.get("/{account_id}", response_model=AccountWithBalance)
+async def get_account(account_id: int, user: CurrentUser, session: SessionDep) -> AccountWithBalance:
+    account = await get_owned(session, Account, account_id, user)
+    return AccountWithBalance(
+        **AccountOut.model_validate(account).model_dump(), balance=await balance_of(session, account)
+    )
 
 
 @router.patch("/{account_id}", response_model=AccountOut)

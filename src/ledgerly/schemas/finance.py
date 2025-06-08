@@ -33,6 +33,10 @@ class AccountOut(ORMModel):
     archived: bool
 
 
+class AccountWithBalance(AccountOut):
+    balance: Decimal
+
+
 # ---- categories ----
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
