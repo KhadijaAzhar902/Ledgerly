@@ -53,3 +53,15 @@ async def account_id(client: httpx.AsyncClient, auth: dict[str, str]) -> int:
     )
     assert r.status_code == 201, r.text
     return int(r.json()["id"])
+
+
+async def add_tx(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int, day: str, amount: str, desc: str
+) -> dict[str, object]:
+    r = await client.post(
+        "/api/v1/transactions",
+        json={"account_id": account_id, "date": day, "amount": amount, "description": desc},
+        headers=auth,
+    )
+    assert r.status_code == 201, r.text
+    return dict(r.json())
