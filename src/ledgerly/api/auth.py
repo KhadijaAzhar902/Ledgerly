@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ledgerly.deps import CurrentUser, SessionDep
 from ledgerly.models import User
 from ledgerly.schemas.auth import (
+    PasswordChange,
     RefreshRequest,
     TokenPair,
     UserCreate,
@@ -84,3 +85,20 @@ async def update_me(data: UserUpdate, user: CurrentUser, session: SessionDep) ->
         setattr(user, field, value)
     await session.commit()
     return user
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(data: PasswordChange, user: CurrentUser, session: SessionDep) -> Response:
+    if not verify_password(data.current_password, user.hashed_password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
+    user.hashed_password = hash_password(data.new_password)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(user: CurrentUser, session: SessionDep) -> Response:
+    """Delete the account and, through cascades, every row that belongs to it."""
+    await session.delete(user)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
