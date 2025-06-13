@@ -1,9 +1,12 @@
 """Application settings, loaded from environment variables or a .env file."""
 
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SECRET = "change-me-in-production-please-32b"
 
 
 class Settings(BaseSettings):
@@ -15,10 +18,16 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+aiosqlite:///./ledgerly.db"
 
-    secret_key: str = Field(default="change-me-in-production-please-32b", min_length=32)
+    secret_key: str = Field(default=DEV_SECRET, min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60
     refresh_token_days: int = 14
+
+    @model_validator(mode="after")
+    def _require_real_secret(self) -> Self:
+        if self.environment == "production" and self.secret_key == DEV_SECRET:
+            raise ValueError("set LEDGERLY_SECRET_KEY to a long random value in production")
+        return self
 
 
 @lru_cache

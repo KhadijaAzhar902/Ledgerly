@@ -1,7 +1,10 @@
 """Account management and security settings."""
 
 import httpx
+import pytest
+from pydantic import ValidationError
 
+from ledgerly.config import Settings
 from tests.conftest import add_tx, register_and_login
 
 PASSWORD = "correct-horse-battery"
@@ -28,3 +31,9 @@ async def test_delete_account_removes_data(
     again = await register_and_login(client)
     r = await client.get("/api/v1/transactions", headers=again)
     assert r.json()["total"] == 0
+
+
+def test_production_needs_real_secret() -> None:
+    with pytest.raises(ValidationError):
+        Settings(environment="production")
+    Settings(environment="production", secret_key="x" * 48)
