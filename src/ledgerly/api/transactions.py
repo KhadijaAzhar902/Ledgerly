@@ -15,6 +15,7 @@ from ledgerly.schemas.finance import (
     TransactionOut,
     TransactionUpdate,
 )
+from ledgerly.services.merchants import normalize_merchant
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -92,7 +93,8 @@ async def create_transaction(data: TransactionCreate, user: CurrentUser, session
         currency=account.currency,
         source=TransactionSource.MANUAL,
         fingerprint=hashlib.sha256(f"manual|{uuid.uuid4()}".encode()).hexdigest(),
-        **data.model_dump(),
+        **data.model_dump(exclude={"merchant"}),
+        merchant=data.merchant or normalize_merchant(data.description),
     )
     session.add(tx)
     await session.commit()
