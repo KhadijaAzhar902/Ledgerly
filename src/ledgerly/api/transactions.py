@@ -15,6 +15,7 @@ from ledgerly.schemas.finance import (
     TransactionOut,
     TransactionUpdate,
 )
+from ledgerly.services.categorizer import categorize
 from ledgerly.services.merchants import normalize_merchant
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -97,6 +98,8 @@ async def create_transaction(data: TransactionCreate, user: CurrentUser, session
         merchant=data.merchant or normalize_merchant(data.description),
     )
     session.add(tx)
+    await session.flush()
+    await categorize(session, user.id, [tx])
     await session.commit()
     return tx
 
