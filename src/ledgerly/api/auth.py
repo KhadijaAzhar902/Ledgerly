@@ -16,6 +16,7 @@ from ledgerly.schemas.auth import (
     UserUpdate,
 )
 from ledgerly.security import TokenError, create_token, decode_token, hash_password, verify_password
+from ledgerly.services.categorizer import seed_default_categories
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -31,6 +32,8 @@ async def register_user(session: AsyncSession, data: UserCreate) -> User:
         base_currency=data.base_currency,
     )
     session.add(user)
+    await session.flush()
+    await seed_default_categories(session, user.id)
     await session.commit()
     return user
 

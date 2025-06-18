@@ -1,4 +1,4 @@
-"""Assign categories to transactions with keyword rules."""
+"""Assign categories to transactions: user rules first, then built-in keywords."""
 
 import re
 from collections.abc import Sequence
@@ -7,7 +7,82 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ledgerly.models import CategoryRule, Transaction
+from ledgerly.models import Category, CategoryKind, CategoryRule, Transaction
+
+# name -> (kind, color, keywords)
+DEFAULT_CATEGORIES: dict[str, tuple[CategoryKind, str, tuple[str, ...]]] = {
+    "Groceries": (
+        CategoryKind.EXPENSE,
+        "#16a34a",
+        (
+            "grocery",
+            "supermarket",
+            "aldi",
+            "lidl",
+            "tesco",
+            "walmart",
+            "kroger",
+            "whole foods",
+            "trader joe",
+            "costco",
+        ),
+    ),
+    "Dining": (
+        CategoryKind.EXPENSE,
+        "#ea580c",
+        (
+            "restaurant",
+            "cafe",
+            "coffee",
+            "starbucks",
+            "mcdonald",
+            "pizza",
+            "burger",
+            "uber eats",
+            "doordash",
+            "deliveroo",
+        ),
+    ),
+    "Transport": (
+        CategoryKind.EXPENSE,
+        "#2563eb",
+        ("uber", "lyft", "taxi", "metro", "transit", "fuel", "shell", "chevron", "parking", "train"),
+    ),
+    "Utilities": (
+        CategoryKind.EXPENSE,
+        "#0891b2",
+        ("electric", "water bill", "gas bill", "internet", "broadband", "phone bill", "verizon", "comcast"),
+    ),
+    "Rent": (CategoryKind.EXPENSE, "#7c3aed", ("rent", "landlord", "mortgage")),
+    "Subscriptions": (
+        CategoryKind.EXPENSE,
+        "#db2777",
+        ("netflix", "spotify", "prime", "disney", "youtube premium", "icloud", "subscription"),
+    ),
+    "Shopping": (
+        CategoryKind.EXPENSE,
+        "#ca8a04",
+        ("amazon", "ebay", "ikea", "zara", "h&m", "target", "best buy"),
+    ),
+    "Health": (
+        CategoryKind.EXPENSE,
+        "#dc2626",
+        ("pharmacy", "doctor", "dental", "clinic", "hospital", "gym", "fitness"),
+    ),
+    "Entertainment": (
+        CategoryKind.EXPENSE,
+        "#9333ea",
+        ("cinema", "theatre", "concert", "steam", "playstation", "xbox", "ticket"),
+    ),
+    "Travel": (
+        CategoryKind.EXPENSE,
+        "#0d9488",
+        ("airline", "airbnb", "hotel", "booking.com", "expedia", "ryanair", "flight"),
+    ),
+    "Salary": (CategoryKind.INCOME, "#15803d", ("salary", "payroll", "wages")),
+    "Other income": (CategoryKind.INCOME, "#4d7c0f", ("refund", "interest", "dividend", "cashback")),
+    "Transfers": (CategoryKind.TRANSFER, "#475569", ("transfer", "savings deposit")),
+}
 
 
 @dataclass(frozen=True)
@@ -26,6 +101,16 @@ def match_rule(description: str, rules: Sequence[Rule]) -> int | None:
         return None
     best = max(hits, key=lambda r: (r.priority, len(r.pattern)))
     return best.category_id
+
+
+async def seed_default_categories(session: AsyncSession, user_id: int) -> None:
+    for name, (kind, color, keywords) in DEFAULT_CATEGORIES.items():
+        category = Category(user_id=user_id, name=name, kind=kind, color=color)
+        session.add(category)
+        await session.flush()
+        for word in keywords:
+            # Built-in keywords get negative priority so a user's own rules always win.
+            session.add(CategoryRule(user_id=user_id, category_id=category.id, pattern=word, priority=-1))
 
 
 async def load_rules(session: AsyncSession, user_id: int) -> list[Rule]:

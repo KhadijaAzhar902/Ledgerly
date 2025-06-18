@@ -10,6 +10,26 @@ async def test_account_balance(client: httpx.AsyncClient, auth: dict[str, str], 
     assert r.json()["balance"] == "274.50"
 
 
+async def test_auto_category_from_keywords(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    tx = await add_tx(client, auth, account_id, "2027-05-02", "-12.00", "STARBUCKS #1234 SEATTLE")
+    cats = {c["id"]: c["name"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    assert cats[tx["category_id"]] == "Dining"
+    assert tx["merchant"] == "Starbucks Seattle"
+
+
+async def test_user_rule_beats_builtin(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    cats = {c["name"]: c["id"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    await client.post(
+        "/api/v1/rules", json={"category_id": cats["Shopping"], "pattern": "starbucks"}, headers=auth
+    )
+    tx = await add_tx(client, auth, account_id, "2027-05-02", "-30.00", "Starbucks gift cards")
+    assert tx["category_id"] == cats["Shopping"]
+
+
 async def test_list_filter_and_search(
     client: httpx.AsyncClient, auth: dict[str, str], account_id: int
 ) -> None:

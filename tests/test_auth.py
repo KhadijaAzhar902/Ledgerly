@@ -11,6 +11,12 @@ async def test_register_login_and_me(client: httpx.AsyncClient) -> None:
     assert r.json()["email"] == "ana@example.com"
 
 
+async def test_register_seeds_default_categories(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+    r = await client.get("/api/v1/categories", headers=auth)
+    names = {c["name"] for c in r.json()}
+    assert {"Groceries", "Dining", "Salary", "Transfers"} <= names
+
+
 async def test_duplicate_email_rejected(client: httpx.AsyncClient) -> None:
     await register_and_login(client)
     r = await client.post(

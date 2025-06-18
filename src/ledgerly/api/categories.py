@@ -43,7 +43,7 @@ async def delete_category(category_id: int, user: CurrentUser, session: SessionD
 async def list_rules(user: CurrentUser, session: SessionDep) -> list[CategoryRule]:
     rows = await session.scalars(
         select(CategoryRule)
-        .where(CategoryRule.user_id == user.id)
+        .where(CategoryRule.user_id == user.id, CategoryRule.priority >= 0)
         .order_by(CategoryRule.priority.desc(), CategoryRule.pattern)
     )
     return list(rows)
