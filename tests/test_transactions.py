@@ -68,6 +68,18 @@ async def test_users_cannot_see_each_other(
     assert r.status_code == 404
 
 
+async def test_bulk_categorize(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    a = await add_tx(client, auth, account_id, "2027-05-01", "-1.00", "zzz one")
+    b = await add_tx(client, auth, account_id, "2027-05-01", "-2.00", "zzz two")
+    cats = {c["name"]: c["id"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    r = await client.post(
+        "/api/v1/transactions/bulk-categorize",
+        json={"transaction_ids": [a["id"], b["id"]], "category_id": cats["Health"]},
+        headers=auth,
+    )
+    assert r.json() == {"updated": 2}
+
+
 async def test_amount_precision_validated(
     client: httpx.AsyncClient, auth: dict[str, str], account_id: int
 ) -> None:

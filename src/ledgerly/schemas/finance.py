@@ -100,3 +100,8 @@ class TransactionOut(ORMModel):
     notes: str
     tags: list[str]
     source: TransactionSource
+
+
+class BulkCategorize(BaseModel):
+    transaction_ids: list[int] = Field(min_length=1, max_length=500)
+    category_id: int

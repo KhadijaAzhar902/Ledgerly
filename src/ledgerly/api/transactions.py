@@ -5,12 +5,13 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, or_, select, update
 
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Account, Category, Transaction, TransactionSource
 from ledgerly.schemas.common import Page
 from ledgerly.schemas.finance import (
+    BulkCategorize,
     TransactionCreate,
     TransactionOut,
     TransactionUpdate,
@@ -102,6 +103,30 @@ async def create_transaction(data: TransactionCreate, user: CurrentUser, session
     await categorize(session, user.id, [tx])
     await session.commit()
     return tx
+
+
+@router.post("/auto-categorize")
+async def auto_categorize(user: CurrentUser, session: SessionDep) -> dict[str, int]:
+    pending = list(
+        await session.scalars(
+            select(Transaction).where(Transaction.user_id == user.id, Transaction.category_id.is_(None))
+        )
+    )
+    done = await categorize(session, user.id, pending)
+    await session.commit()
+    return {"categorized": done, "remaining": len(pending) - done}
+
+
+@router.post("/bulk-categorize")
+async def bulk_categorize(data: BulkCategorize, user: CurrentUser, session: SessionDep) -> dict[str, int]:
+    await get_owned(session, Category, data.category_id, user)
+    result = await session.execute(
+        update(Transaction)
+        .where(Transaction.user_id == user.id, Transaction.id.in_(data.transaction_ids))
+        .values(category_id=data.category_id)
+    )
+    await session.commit()
+    return {"updated": result.rowcount or 0}  # type: ignore[attr-defined]
 
 
 @router.get("/{tx_id}", response_model=TransactionOut)
