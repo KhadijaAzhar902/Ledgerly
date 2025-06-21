@@ -80,6 +80,13 @@ async def test_bulk_categorize(client: httpx.AsyncClient, auth: dict[str, str], 
     assert r.json() == {"updated": 2}
 
 
+async def test_export_csv(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    await add_tx(client, auth, account_id, "2027-05-01", "-10.00", "Lunch")
+    r = await client.get("/api/v1/transactions/export.csv", headers=auth)
+    assert r.status_code == 200
+    assert r.text.splitlines()[1].startswith("2027-05-01,Lunch")
+
+
 async def test_amount_precision_validated(
     client: httpx.AsyncClient, auth: dict[str, str], account_id: int
 ) -> None:

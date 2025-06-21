@@ -1,10 +1,13 @@
+import csv
 import hashlib
+import io
 import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import Select, func, or_, select, update
 
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
@@ -103,6 +106,39 @@ async def create_transaction(data: TransactionCreate, user: CurrentUser, session
     await categorize(session, user.id, [tx])
     await session.commit()
     return tx
+
+
+@router.get("/export.csv")
+async def export_csv(
+    user: CurrentUser,
+    session: SessionDep,
+    start: date | None = None,
+    end: date | None = None,
+) -> StreamingResponse:
+    query = filtered(user.id, None, None, start, end, None, None, None, False)
+    names = {c.id: c.name for c in await session.scalars(select(Category).where(Category.user_id == user.id))}
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["date", "description", "merchant", "amount", "currency", "category", "tags", "notes"])
+    for tx in await session.scalars(query.order_by(Transaction.date)):
+        writer.writerow(
+            [
+                tx.date.isoformat(),
+                tx.description,
+                tx.merchant,
+                tx.amount,
+                tx.currency,
+                names.get(tx.category_id or -1, ""),
+                ";".join(tx.tags or []),
+                tx.notes,
+            ]
+        )
+    buffer.seek(0)
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="ledgerly-transactions.csv"'},
+    )
 
 
 @router.post("/auto-categorize")
