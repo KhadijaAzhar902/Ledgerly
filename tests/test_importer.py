@@ -4,7 +4,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from ledgerly.services.importer import parse_amount
+from ledgerly.services.importer import detect_date_format, parse_amount
+
+
+def test_day_first_dates_are_detected() -> None:
+    assert detect_date_format(["03/04/2027", "25/04/2027"]) == "%d/%m/%Y"
+    assert detect_date_format(["04/25/2027", "04/03/2027"]) == "%m/%d/%Y"
 
 
 @pytest.mark.parametrize(
