@@ -1,8 +1,17 @@
 """Import bank statements from CSV files with automatic column and date-format detection."""
 
+import csv
+import io
 import re
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+
+DATE_HEADERS = ("date", "transaction date", "posted date", "posting date", "booking date", "value date")
+DESC_HEADERS = ("description", "details", "memo", "payee", "narrative", "name", "reference")
+AMOUNT_HEADERS = ("amount", "value", "transaction amount")
+DEBIT_HEADERS = ("debit", "withdrawal", "money out", "paid out")
+CREDIT_HEADERS = ("credit", "deposit", "money in", "paid in")
 
 DATE_FORMATS = (
     "%Y-%m-%d",
@@ -22,6 +31,13 @@ _AMOUNT_JUNK = re.compile(r"[^\d.,\-()]")
 
 class ImportFormatError(ValueError):
     """The file does not look like a bank statement we can read."""
+
+
+@dataclass(frozen=True)
+class ParsedRow:
+    date: date
+    description: str
+    amount: Decimal
 
 
 def parse_amount(raw: str) -> Decimal | None:
@@ -57,3 +73,57 @@ def detect_date_format(values: list[str]) -> str:
             continue
         return fmt
     raise ImportFormatError("could not recognise the date format")
+
+
+def _find(headers: list[str], names: tuple[str, ...]) -> int | None:
+    lowered = [h.strip().lower() for h in headers]
+    for name in names:
+        if name in lowered:
+            return lowered.index(name)
+    return None
+
+
+def parse_csv(text: str) -> list[ParsedRow]:
+    sample = text[:4096]
+    try:
+        dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    rows = [r for r in csv.reader(io.StringIO(text), dialect) if any(c.strip() for c in r)]
+    if len(rows) < 2:
+        raise ImportFormatError("the file has no data rows")
+    headers, body = rows[0], rows[1:]
+
+    date_col = _find(headers, DATE_HEADERS)
+    desc_col = _find(headers, DESC_HEADERS)
+    amount_col = _find(headers, AMOUNT_HEADERS)
+    debit_col = _find(headers, DEBIT_HEADERS)
+    credit_col = _find(headers, CREDIT_HEADERS)
+    if date_col is None or desc_col is None:
+        raise ImportFormatError("need a date column and a description column")
+    if amount_col is None and debit_col is None and credit_col is None:
+        raise ImportFormatError("need an amount column, or debit and credit columns")
+
+    fmt = detect_date_format([r[date_col] for r in body if len(r) > date_col])
+    parsed: list[ParsedRow] = []
+    for row in body:
+        if len(row) <= max(date_col, desc_col):
+            continue
+        if amount_col is not None and len(row) > amount_col:
+            amount = parse_amount(row[amount_col])
+        else:
+            debit = parse_amount(row[debit_col]) if debit_col is not None and len(row) > debit_col else None
+            credit = (
+                parse_amount(row[credit_col]) if credit_col is not None and len(row) > credit_col else None
+            )
+            amount = (credit or Decimal("0")) - abs(debit or Decimal("0"))
+        if amount is None:
+            continue
+        parsed.append(
+            ParsedRow(
+                date=datetime.strptime(row[date_col].strip(), fmt).date(),
+                description=" ".join(row[desc_col].split())[:255],
+                amount=amount.quantize(Decimal("0.01")),
+            )
+        )
+    return parsed

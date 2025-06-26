@@ -1,15 +1,41 @@
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from ledgerly.services.importer import detect_date_format, parse_amount
+from ledgerly.services.importer import ImportFormatError, detect_date_format, parse_amount, parse_csv
+
+CSV = """Date,Description,Amount
+2027-05-01,ACME PAYROLL,"4,200.00"
+2027-05-02,TESCO STORES 3321,-54.10
+2027-05-02,TESCO STORES 3321,-54.10
+"""
+
+
+def test_parse_basic_csv() -> None:
+    rows = parse_csv(CSV)
+    assert len(rows) == 3
+    assert rows[0].amount == Decimal("4200.00")
+    assert rows[1].date == date(2027, 5, 2)
+
+
+def test_debit_credit_columns_and_semicolons() -> None:
+    text = "Booking Date;Narrative;Debit;Credit\n31.05.2027;Rent;1.200,00;\n01.06.2027;Salary;;3.000,50\n"
+    rows = parse_csv(text)
+    assert [r.amount for r in rows] == [Decimal("-1200.00"), Decimal("3000.50")]
+    assert rows[0].date == date(2027, 5, 31)
 
 
 def test_day_first_dates_are_detected() -> None:
     assert detect_date_format(["03/04/2027", "25/04/2027"]) == "%d/%m/%Y"
     assert detect_date_format(["04/25/2027", "04/03/2027"]) == "%m/%d/%Y"
+
+
+def test_missing_columns() -> None:
+    with pytest.raises(ImportFormatError):
+        parse_csv("Foo,Bar\n1,2\n")
 
 
 @pytest.mark.parametrize(
