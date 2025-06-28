@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60
     refresh_token_days: int = 14
 
+    max_upload_mb: int = 10
+
     @model_validator(mode="after")
     def _require_real_secret(self) -> Self:
         if self.environment == "production" and self.secret_key == DEV_SECRET:

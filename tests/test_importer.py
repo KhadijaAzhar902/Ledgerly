@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+import httpx
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -49,3 +50,21 @@ def test_parse_amount(raw: str, expected: str) -> None:
 @given(st.decimals(min_value=-(10**9), max_value=10**9, places=2, allow_nan=False, allow_infinity=False))
 def test_parse_amount_round_trips(value: Decimal) -> None:
     assert parse_amount(f"{value:,.2f}") == value
+
+
+async def test_import_endpoint_skips_duplicates(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    files = {"file": ("statement.csv", CSV.encode(), "text/csv")}
+    r = await client.post("/api/v1/imports/csv", data={"account_id": account_id}, files=files, headers=auth)
+    assert r.json() == {"imported": 3, "duplicates": 0, "errors": []}
+    # The same file again: everything is a duplicate, including the two identical Tesco rows.
+    r = await client.post("/api/v1/imports/csv", data={"account_id": account_id}, files=files, headers=auth)
+    assert r.json()["imported"] == 0
+    assert r.json()["duplicates"] == 3
+
+
+async def test_import_bad_file(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    files = {"file": ("x.csv", b"hello\n", "text/csv")}
+    r = await client.post("/api/v1/imports/csv", data={"account_id": account_id}, files=files, headers=auth)
+    assert r.status_code == 422

@@ -1,11 +1,21 @@
 """Import bank statements from CSV files with automatic column and date-format detection."""
 
 import csv
+import hashlib
 import io
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ledgerly.models import Account, Transaction, TransactionSource
+from ledgerly.schemas.finance import ImportResult
+from ledgerly.services.categorizer import categorize
+from ledgerly.services.merchants import normalize_merchant
 
 DATE_HEADERS = ("date", "transaction date", "posted date", "posting date", "booking date", "value date")
 DESC_HEADERS = ("description", "details", "memo", "payee", "narrative", "name", "reference")
@@ -127,3 +137,49 @@ def parse_csv(text: str) -> list[ParsedRow]:
             )
         )
     return parsed
+
+
+def fingerprint(account_id: int, row: ParsedRow, occurrence: int = 0) -> str:
+    key = f"{account_id}|{row.date.isoformat()}|{row.amount}|{row.description.lower()}|{occurrence}"
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+async def import_rows(
+    session: AsyncSession, user_id: int, account: Account, rows: list[ParsedRow]
+) -> ImportResult:
+    seen: Counter[tuple[date, Decimal, str]] = Counter()
+    candidates: list[tuple[str, ParsedRow]] = []
+    for row in rows:
+        key = (row.date, row.amount, row.description.lower())
+        candidates.append((fingerprint(account.id, row, seen[key]), row))
+        seen[key] += 1
+
+    existing = set(
+        await session.scalars(
+            select(Transaction.fingerprint).where(
+                Transaction.user_id == user_id,
+                Transaction.fingerprint.in_([fp for fp, _ in candidates]),
+            )
+        )
+    )
+    new = [
+        Transaction(
+            user_id=user_id,
+            account_id=account.id,
+            date=row.date,
+            amount=row.amount,
+            currency=account.currency,
+            description=row.description,
+            merchant=normalize_merchant(row.description),
+            source=TransactionSource.IMPORT,
+            fingerprint=fp,
+            tags=[],
+        )
+        for fp, row in candidates
+        if fp not in existing
+    ]
+    session.add_all(new)
+    await session.flush()
+    await categorize(session, user_id, new)
+    await session.commit()
+    return ImportResult(imported=len(new), duplicates=len(candidates) - len(new), errors=[])
