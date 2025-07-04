@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60
     refresh_token_days: int = 14
 
+    base_currency: str = "USD"
     max_upload_mb: int = 10
 
     @model_validator(mode="after")

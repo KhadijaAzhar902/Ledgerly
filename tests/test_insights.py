@@ -1,8 +1,10 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
 from ledgerly.services.categorizer import Rule, match_rule
+from ledgerly.services.currency import DEFAULT_RATES, UnknownCurrency, convert
 from ledgerly.services.dates import add_months, month_end
 from ledgerly.services.merchants import normalize_merchant
 
@@ -30,3 +32,10 @@ def test_date_helpers() -> None:
     assert add_months(date(2027, 1, 31), 1) == date(2027, 2, 28)
     assert add_months(date(2027, 3, 15), -3) == date(2026, 12, 15)
     assert month_end(date(2028, 2, 3)) == date(2028, 2, 29)
+
+
+def test_currency_conversion() -> None:
+    assert convert(Decimal("100"), "USD", "EUR", DEFAULT_RATES) == Decimal("92.00")
+    assert convert(Decimal("92"), "EUR", "USD", DEFAULT_RATES) == Decimal("100.00")
+    with pytest.raises(UnknownCurrency):
+        convert(Decimal("1"), "USD", "XXX", DEFAULT_RATES)
