@@ -1,5 +1,6 @@
 from ledgerly.models.account import Account, AccountType
 from ledgerly.models.base import Base
+from ledgerly.models.budget import Budget
 from ledgerly.models.category import Category, CategoryKind, CategoryRule
 from ledgerly.models.investment import ExchangeRate
 from ledgerly.models.transaction import Transaction, TransactionSource
@@ -9,6 +10,7 @@ __all__ = [
     "Account",
     "AccountType",
     "Base",
+    "Budget",
     "Category",
     "CategoryKind",
     "CategoryRule",

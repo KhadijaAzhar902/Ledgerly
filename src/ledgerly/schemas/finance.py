@@ -111,3 +111,27 @@ class ImportResult(BaseModel):
     imported: int
     duplicates: int
     errors: list[str]
+
+
+# ---- budgets ----
+class BudgetCreate(BaseModel):
+    category_id: int
+    monthly_limit: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    rollover: bool = False
+
+
+class BudgetOut(ORMModel):
+    id: int
+    category_id: int
+    monthly_limit: Decimal
+    rollover: bool
+
+
+class BudgetStatus(BaseModel):
+    budget_id: int
+    category_id: int
+    category: str
+    limit: Decimal
+    spent: Decimal
+    remaining: Decimal
+    percent: float

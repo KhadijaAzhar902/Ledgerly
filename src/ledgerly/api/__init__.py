@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from ledgerly.api import (
     accounts,
     auth,
+    budgets,
     categories,
     imports,
     live,
@@ -16,6 +17,7 @@ for module in (
     categories,
     transactions,
     imports,
+    budgets,
 ):
     api_router.include_router(module.router)
 
