@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Budget, Category
 from ledgerly.schemas.finance import BudgetCreate, BudgetOut, BudgetStatus
-from ledgerly.services.budgets import budget_status
+from ledgerly.services.budgets import budget_status, check_alerts
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
@@ -53,3 +53,11 @@ async def status_for_month(
     user: CurrentUser, session: SessionDep, month: date | None = None
 ) -> list[BudgetStatus]:
     return await budget_status(session, user.id, month or date.today())
+
+
+@router.post("/check-alerts")
+async def run_alert_check(
+    user: CurrentUser, session: SessionDep, month: date | None = None
+) -> dict[str, object]:
+    alerts = await check_alerts(session, user.id, month or date.today())
+    return {"alerts": alerts}

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import ForeignKey, UniqueConstraint
@@ -17,3 +18,15 @@ class Budget(TimestampMixin, Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
     monthly_limit: Mapped[Decimal]
     rollover: Mapped[bool] = mapped_column(default=False)
+
+
+class BudgetAlert(TimestampMixin, Base):
+    """Records that an alert fired, so each threshold notifies once per month."""
+
+    __tablename__ = "budget_alerts"
+    __table_args__ = (UniqueConstraint("budget_id", "month", "threshold", name="budget_month_threshold"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    budget_id: Mapped[int] = mapped_column(ForeignKey("budgets.id", ondelete="CASCADE"))
+    month: Mapped[date]
+    threshold: Mapped[int]

@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     base_currency: str = "USD"
     max_upload_mb: int = 10
 
+    budget_alert_thresholds: list[int] = [80, 100]
+
     @model_validator(mode="after")
     def _require_real_secret(self) -> Self:
         if self.environment == "production" and self.secret_key == DEV_SECRET:
