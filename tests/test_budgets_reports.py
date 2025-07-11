@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 
 from tests.conftest import add_tx
@@ -45,3 +47,24 @@ async def test_duplicate_budget(client: httpx.AsyncClient, auth: dict[str, str])
     body = {"category_id": cats["Dining"], "monthly_limit": "100"}
     await client.post("/api/v1/budgets", json=body, headers=auth)
     assert (await client.post("/api/v1/budgets", json=body, headers=auth)).status_code == 409
+
+
+async def test_monthly_report_ignores_transfers(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    await add_tx(client, auth, account_id, "2027-05-01", "3000.00", "ACME PAYROLL")
+    await add_tx(client, auth, account_id, "2027-05-02", "-1000.00", "Rent May")
+    await add_tx(client, auth, account_id, "2027-05-03", "-500.00", "Transfer to savings")
+    r = await client.get("/api/v1/reports/monthly", params={"month": "2027-05-20"}, headers=auth)
+    data = r.json()
+    assert data["income"] == "3000.00"
+    assert data["expenses"] == "1000.00"
+    assert data["savings_rate"] == 66.7
+    assert data["by_category"][0]["category"] == "Rent"
+
+
+async def test_cashflow_has_requested_months(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+    r = await client.get("/api/v1/reports/cashflow", params={"months": 3}, headers=auth)
+    points = r.json()
+    assert len(points) == 3
+    assert points[-1]["month"] == date.today().replace(day=1).isoformat()

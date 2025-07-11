@@ -7,6 +7,7 @@ from ledgerly.api import (
     categories,
     imports,
     live,
+    reports,
     transactions,
 )
 
@@ -18,6 +19,7 @@ for module in (
     transactions,
     imports,
     budgets,
+    reports,
 ):
     api_router.include_router(module.router)
 
