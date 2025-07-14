@@ -89,3 +89,22 @@ async def cashflow(session: AsyncSession, user_id: int, today: date, months: int
         income, expenses = await income_and_expenses(session, user_id, start, end)
         points.append(CashflowPoint(month=start, income=income, expenses=expenses, net=income - expenses))
     return points
+
+
+async def top_merchants(
+    session: AsyncSession, user_id: int, start: date, end: date, limit: int = 10
+) -> list[dict[str, object]]:
+    to_base = await user_converter(session, user_id)
+    rows = await session.execute(
+        select(Transaction.merchant, Transaction.currency, func.count(), func.sum(Transaction.amount))
+        .where(Transaction.user_id == user_id, Transaction.amount < 0, Transaction.date.between(start, end))
+        .group_by(Transaction.merchant, Transaction.currency)
+    )
+    counts: dict[str, int] = defaultdict(int)
+    totals: dict[str, Decimal] = defaultdict(Decimal)
+    for merchant, currency, n, total in rows.all():
+        key = merchant or "Unknown"
+        counts[key] += n
+        totals[key] -= to_base(Decimal(total), currency)
+    ranked = sorted(totals, key=lambda m: totals[m], reverse=True)[:limit]
+    return [{"merchant": m, "count": counts[m], "total": str(totals[m].quantize(TWO_PLACES))} for m in ranked]

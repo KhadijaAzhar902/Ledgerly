@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 from ledgerly.deps import CurrentUser, SessionDep
 from ledgerly.schemas.insights import CashflowPoint, MonthlySummary
 from ledgerly.services import reports
+from ledgerly.services.dates import month_range
 
 router = APIRouter(tags=["insights"])
 
@@ -20,3 +21,15 @@ async def cashflow(
     user: CurrentUser, session: SessionDep, months: Annotated[int, Query(ge=1, le=36)] = 12
 ) -> list[CashflowPoint]:
     return await reports.cashflow(session, user.id, date.today(), months)
+
+
+@router.get("/reports/merchants")
+async def merchants(
+    user: CurrentUser,
+    session: SessionDep,
+    start: date | None = None,
+    end: date | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> list[dict[str, object]]:
+    default_start, default_end = month_range(date.today())
+    return await reports.top_merchants(session, user.id, start or default_start, end or default_end, limit)

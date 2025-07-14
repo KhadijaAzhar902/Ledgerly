@@ -68,3 +68,13 @@ async def test_cashflow_has_requested_months(client: httpx.AsyncClient, auth: di
     points = r.json()
     assert len(points) == 3
     assert points[-1]["month"] == date.today().replace(day=1).isoformat()
+
+
+async def test_top_merchants(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    for amount in ("-5", "-6", "-7"):
+        await add_tx(client, auth, account_id, "2027-05-02", amount, "STARBUCKS #12")
+    await add_tx(client, auth, account_id, "2027-05-02", "-100", "IKEA")
+    r = await client.get(
+        "/api/v1/reports/merchants", params={"start": "2027-05-01", "end": "2027-05-31"}, headers=auth
+    )
+    assert r.json()[0] == {"merchant": "Ikea", "count": 1, "total": "100.00"}
