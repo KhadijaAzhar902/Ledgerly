@@ -1,15 +1,20 @@
 """Command-line interface:  ledgerly --help"""
 
 import asyncio
+from datetime import date
+from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.table import Table
 from sqlalchemy import select
 
 from ledgerly.db import create_all, get_sessionmaker
 from ledgerly.models import Account, User
 from ledgerly.schemas.auth import UserCreate
+from ledgerly.services import reports
+from ledgerly.services.importer import ImportFormatError, import_rows, parse_csv
 
 app = typer.Typer(help="Ledgerly: AI-powered personal finance.", no_args_is_help=True)
 console = Console()
@@ -64,6 +69,51 @@ def add_account(
             session.add(account)
             await session.commit()
             console.print(f"Account [bold]{name}[/bold] created with id {account.id}.")
+
+    asyncio.run(run())
+
+
+@app.command("import")
+def import_csv(email: str, account_id: int, file: Path) -> None:
+    """Import a bank statement CSV into an account."""
+    try:
+        rows = parse_csv(file.read_text(encoding="utf-8-sig"))
+    except ImportFormatError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    async def run() -> None:
+        user = await _user(email)
+        async with get_sessionmaker()() as session:
+            account = await session.get(Account, account_id)
+            if account is None or account.user_id != user.id:
+                console.print("[red]Account not found.[/red]")
+                raise typer.Exit(1)
+            result = await import_rows(session, user.id, account, rows)
+        console.print(f"Imported {result.imported}, skipped {result.duplicates} duplicates.")
+
+    asyncio.run(run())
+
+
+@app.command()
+def report(email: str, month: Annotated[str, typer.Option(help="YYYY-MM")] = "") -> None:
+    """Print a monthly income and spending report."""
+
+    async def run() -> None:
+        user = await _user(email)
+        when = date.fromisoformat(f"{month}-01") if month else date.today()
+        async with get_sessionmaker()() as session:
+            summary = await reports.monthly_summary(session, user.id, when)
+        table = Table(title=f"{summary.month:%B %Y}")
+        table.add_column("Category")
+        table.add_column("Spent", justify="right")
+        for row in summary.by_category:
+            table.add_row(row.category, f"{row.total:,.2f}")
+        console.print(table)
+        console.print(
+            f"Income [green]{summary.income:,.2f}[/green]  Spending [red]{summary.expenses:,.2f}[/red]  "
+            f"Net [bold]{summary.net:,.2f}[/bold]  Savings rate {summary.savings_rate}%"
+        )
 
     asyncio.run(run())
 
