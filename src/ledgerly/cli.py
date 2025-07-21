@@ -11,7 +11,7 @@ from rich.table import Table
 from sqlalchemy import select
 
 from ledgerly.db import create_all, get_sessionmaker
-from ledgerly.models import Account, User
+from ledgerly.models import Account, Transaction, User
 from ledgerly.schemas.auth import UserCreate
 from ledgerly.services import reports
 from ledgerly.services.importer import ImportFormatError, import_rows, parse_csv
@@ -116,6 +116,38 @@ def report(email: str, month: Annotated[str, typer.Option(help="YYYY-MM")] = "")
         )
 
     asyncio.run(run())
+
+
+@app.command()
+def export(email: str, output: Path, year: Annotated[int, typer.Option(help="Only this year")] = 0) -> None:
+    """Write a user's transactions to a CSV file."""
+    import csv
+
+    async def run() -> list[list[str]]:
+        user = await _user(email)
+        async with get_sessionmaker()() as session:
+            query = select(Transaction).where(Transaction.user_id == user.id).order_by(Transaction.date)
+            if year:
+                query = query.where(Transaction.date.between(date(year, 1, 1), date(year, 12, 31)))
+            return [
+                [t.date.isoformat(), t.description, t.merchant, str(t.amount), t.currency]
+                for t in await session.scalars(query)
+            ]
+
+    rows = asyncio.run(run())
+    with output.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["date", "description", "merchant", "amount", "currency"])
+        writer.writerows(rows)
+    console.print(f"Wrote {len(rows)} transactions to {output}.")
+
+
+@app.command()
+def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> None:
+    """Run the web app and API."""
+    import uvicorn
+
+    uvicorn.run("ledgerly.main:app", host=host, port=port, reload=reload)
 
 
 if __name__ == "__main__":
