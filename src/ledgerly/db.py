@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from ledgerly.config import get_settings
 
@@ -17,8 +18,12 @@ _engine: AsyncEngine | None = None
 _sessionmaker: async_sessionmaker[AsyncSession] | None = None
 
 
-def _make_engine(url: str) -> AsyncEngine:
-    engine = create_async_engine(url, pool_pre_ping=True)
+def _make_engine(url: str, pooled: bool = True) -> AsyncEngine:
+    if pooled:
+        engine = create_async_engine(url, pool_pre_ping=True)
+    else:
+        # No pool: every session opens a fresh connection, safe across event loops.
+        engine = create_async_engine(url, poolclass=NullPool)
     if url.startswith("sqlite"):
         # SQLite ignores ON DELETE CASCADE unless foreign keys are switched on per connection.
         @event.listens_for(engine.sync_engine, "connect")
@@ -44,10 +49,10 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return _sessionmaker
 
 
-def configure_engine(url: str) -> AsyncEngine:
+def configure_engine(url: str, pooled: bool = True) -> AsyncEngine:
     """Point the app at a different database (used by tests and the CLI)."""
     global _engine, _sessionmaker
-    _engine = _make_engine(url)
+    _engine = _make_engine(url, pooled)
     _sessionmaker = async_sessionmaker(_engine, expire_on_commit=False)
     return _engine
 
