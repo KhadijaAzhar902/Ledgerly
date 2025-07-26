@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     base_currency: str = "USD"
     max_upload_mb: int = 10
 
+    # AI features are optional: without a key Ledgerly uses its rule-based fallbacks.
+    ai_enabled: bool = False
+    ai_model: str = "claude-opus-5-5"
+    ai_timeout_seconds: float = 60.0
+
     budget_alert_thresholds: list[int] = [80, 100]
 
     @model_validator(mode="after")

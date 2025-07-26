@@ -15,6 +15,7 @@ dependencies = [
     "pyjwt>=2.9",
     "pwdlib[argon2]>=0.2",
     "python-multipart>=0.0.9",
+    "anthropic>=0.40",
     "typer>=0.12",
     "rich>=13.7",
 ]

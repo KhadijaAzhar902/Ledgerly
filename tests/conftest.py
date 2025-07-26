@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 os.environ["LEDGERLY_ENVIRONMENT"] = "test"
+os.environ["LEDGERLY_AI_ENABLED"] = "false"
 
 import httpx
 import pytest
