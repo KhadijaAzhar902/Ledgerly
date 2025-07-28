@@ -1,5 +1,6 @@
-"""Assign categories to transactions: user rules first, then built-in keywords."""
+"""Assign categories to transactions: user rules first, then built-in keywords, then Claude."""
 
+import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -7,7 +8,11 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ledgerly.ai import client as ai
+from ledgerly.ai.prompts import CATEGORIZE_SCHEMA, CATEGORIZE_SYSTEM
 from ledgerly.models import Category, CategoryKind, CategoryRule, Transaction
+
+log = logging.getLogger(__name__)
 
 # name -> (kind, color, keywords)
 DEFAULT_CATEGORIES: dict[str, tuple[CategoryKind, str, tuple[str, ...]]] = {
@@ -118,15 +123,53 @@ async def load_rules(session: AsyncSession, user_id: int) -> list[Rule]:
     return [Rule(r.pattern, r.category_id, r.priority) for r in rows]
 
 
-async def categorize(session: AsyncSession, user_id: int, transactions: Sequence[Transaction]) -> int:
+async def categorize(
+    session: AsyncSession, user_id: int, transactions: Sequence[Transaction], use_ai: bool = True
+) -> int:
     """Fill in category_id where it is missing. Returns how many were categorized."""
     rules = await load_rules(session, user_id)
     done = 0
+    leftover: list[Transaction] = []
     for tx in transactions:
         if tx.category_id is not None:
             continue
         category_id = match_rule(f"{tx.description} {tx.merchant}", rules)
-        if category_id is not None:
+        if category_id is None:
+            leftover.append(tx)
+        else:
             tx.category_id = category_id
             done += 1
+    if leftover and use_ai and ai.ai_enabled():
+        done += await _categorize_with_ai(session, user_id, leftover)
+    return done
+
+
+async def _categorize_with_ai(
+    session: AsyncSession, user_id: int, transactions: Sequence[Transaction]
+) -> int:
+    categories = list(await session.scalars(select(Category).where(Category.user_id == user_id)))
+    by_name = {c.name.lower(): c.id for c in categories}
+    done = 0
+    for start in range(0, len(transactions), 100):
+        chunk = transactions[start : start + 100]
+        lines = "\n".join(f"{tx.id}\t{tx.description}\t{tx.amount}" for tx in chunk)
+        prompt = (
+            f"Categories: {', '.join(c.name for c in categories)}\n\n"
+            f"Transactions (id, description, amount):\n{lines}"
+        )
+        try:
+            data = await ai.structured(
+                system=CATEGORIZE_SYSTEM,
+                content=[{"type": "text", "text": prompt}],
+                schema=CATEGORIZE_SCHEMA,
+            )
+        except ai.AIUnavailable as exc:
+            log.info("AI categorization skipped: %s", exc)
+            return done
+        picks = {item["id"]: item["category"] for item in data.get("results", [])}
+        for tx in chunk:
+            name = picks.get(tx.id)
+            if name and name.lower() in by_name:
+                tx.category_id = by_name[name.lower()]
+                done += 1
     return done
