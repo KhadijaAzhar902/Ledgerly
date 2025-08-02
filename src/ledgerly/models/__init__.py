@@ -3,6 +3,7 @@ from ledgerly.models.base import Base
 from ledgerly.models.budget import Budget, BudgetAlert
 from ledgerly.models.category import Category, CategoryKind, CategoryRule
 from ledgerly.models.investment import ExchangeRate
+from ledgerly.models.receipt import Receipt, ReceiptStatus
 from ledgerly.models.transaction import Transaction, TransactionSource
 from ledgerly.models.user import User
 
@@ -16,6 +17,8 @@ __all__ = [
     "CategoryKind",
     "CategoryRule",
     "ExchangeRate",
+    "Receipt",
+    "ReceiptStatus",
     "Transaction",
     "TransactionSource",
     "User",

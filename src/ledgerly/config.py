@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     refresh_token_days: int = 14
 
     base_currency: str = "USD"
+    upload_dir: str = "./uploads"
     max_upload_mb: int = 10
 
     # AI features are optional: without a key Ledgerly uses its rule-based fallbacks.
