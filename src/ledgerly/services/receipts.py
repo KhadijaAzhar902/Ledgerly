@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import hashlib
 import re
 import uuid
 from datetime import date
@@ -9,9 +10,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ledgerly.ai import client as ai
 from ledgerly.ai.prompts import RECEIPT_SCHEMA, RECEIPT_SYSTEM
 from ledgerly.config import get_settings
+from ledgerly.models import Account, Receipt, ReceiptStatus, Transaction, TransactionSource
+from ledgerly.services.categorizer import categorize
+from ledgerly.services.merchants import normalize_merchant
 
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 ALLOWED_TYPES = IMAGE_TYPES | {"application/pdf", "text/plain"}
@@ -79,3 +85,52 @@ async def extract(path: Path, content_type: str) -> dict[str, Any]:
         block = {"type": kind, "source": {"type": "base64", "media_type": content_type, "data": encoded}}
     content = [block, {"type": "text", "text": "Extract this receipt."}]
     return await ai.structured(system=RECEIPT_SYSTEM, content=content, schema=RECEIPT_SCHEMA)
+
+
+async def process(session: AsyncSession, receipt: Receipt) -> Receipt:
+    """Read the receipt and create a matching expense transaction."""
+    try:
+        data = await extract(Path(receipt.storage_path), receipt.content_type)
+    except (ai.AIUnavailable, OSError) as exc:
+        receipt.status = ReceiptStatus.FAILED
+        receipt.error = str(exc)
+        await session.commit()
+        return receipt
+
+    receipt.extracted = data
+    receipt.merchant = data.get("merchant")
+    total = data.get("total")
+    receipt.total = Decimal(str(total)).quantize(Decimal("0.01")) if total is not None else None
+    try:
+        receipt.receipt_date = date.fromisoformat(data["date"]) if data.get("date") else None
+    except ValueError:
+        receipt.receipt_date = None
+
+    if receipt.total is None:
+        receipt.status = ReceiptStatus.FAILED
+        receipt.error = "could not find the total on the receipt"
+        await session.commit()
+        return receipt
+
+    account = await session.get(Account, receipt.account_id)
+    merchant = receipt.merchant or "Receipt"
+    tx = Transaction(
+        user_id=receipt.user_id,
+        account_id=receipt.account_id,
+        date=receipt.receipt_date or date.today(),
+        amount=-abs(receipt.total),
+        currency=(data.get("currency") or (account.currency if account else "USD"))[:3].upper(),
+        description=merchant,
+        merchant=normalize_merchant(merchant),
+        source=TransactionSource.RECEIPT,
+        fingerprint=hashlib.sha256(f"receipt|{receipt.id}".encode()).hexdigest(),
+        tags=["receipt"],
+    )
+    session.add(tx)
+    await session.flush()
+    await categorize(session, receipt.user_id, [tx])
+    receipt.transaction_id = tx.id
+    receipt.status = ReceiptStatus.PROCESSED
+    receipt.error = ""
+    await session.commit()
+    return receipt

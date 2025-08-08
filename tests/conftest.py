@@ -14,7 +14,8 @@ from ledgerly.models import Base
 
 
 @pytest.fixture(autouse=True)
-async def database(tmp_path: Path) -> AsyncIterator[None]:
+async def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
+    monkeypatch.setenv("LEDGERLY_UPLOAD_DIR", str(tmp_path / "uploads"))
     get_settings.cache_clear()
     engine = configure_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
     async with engine.begin() as conn:
