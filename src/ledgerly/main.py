@@ -1,5 +1,6 @@
 """FastAPI application factory.  Run with:  uvicorn ledgerly.main:app --reload"""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -12,13 +13,30 @@ from ledgerly.db import create_all, get_engine
 from ledgerly.logging_config import setup_logging
 from ledgerly.middleware import RequestContextMiddleware
 
+log = logging.getLogger(__name__)
+
+
+async def _connect_queue() -> object | None:
+    """Use the ARQ worker queue when Redis is reachable; otherwise work runs inline."""
+    try:
+        from arq import create_pool
+        from arq.connections import RedisSettings
+
+        return await create_pool(RedisSettings.from_dsn(get_settings().redis_url), retry=0)
+    except Exception as exc:  # Redis down or not installed: fall back to inline processing
+        log.info("background queue unavailable (%s); processing inline", exc)
+        return None
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     if settings.environment == "development":
         await create_all()
+    app.state.arq = await _connect_queue() if settings.environment != "test" else None
     yield
+    if app.state.arq is not None:
+        await app.state.arq.aclose()
     await get_engine().dispose()
 
 

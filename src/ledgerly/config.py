@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = "sqlite+aiosqlite:///./ledgerly.db"
+    redis_url: str = "redis://localhost:6379/0"
 
     secret_key: str = Field(default=DEV_SECRET, min_length=32)
     jwt_algorithm: str = "HS256"

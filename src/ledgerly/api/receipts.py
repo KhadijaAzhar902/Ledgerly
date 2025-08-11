@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 
 from ledgerly.config import get_settings
@@ -16,10 +16,12 @@ log = logging.getLogger(__name__)
 
 @router.post("", response_model=ReceiptOut, status_code=status.HTTP_201_CREATED)
 async def upload_receipt(
+    request: Request,
     user: CurrentUser,
     session: SessionDep,
     account_id: Annotated[int, Form()],
     file: Annotated[UploadFile, File()],
+    process_now: Annotated[bool, Form()] = False,
 ) -> Receipt:
     await get_owned(session, Account, account_id, user)
     data = await file.read(get_settings().max_upload_mb * 1024 * 1024 + 1)
@@ -38,7 +40,13 @@ async def upload_receipt(
     )
     session.add(receipt)
     await session.commit()
-    return await receipts.process(session, receipt)
+
+    queue = getattr(request.app.state, "arq", None)
+    if queue is not None and not process_now:
+        await queue.enqueue_job("process_receipt", receipt.id)
+    else:
+        await receipts.process(session, receipt)
+    return receipt
 
 
 @router.get("", response_model=list[ReceiptOut])

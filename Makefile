@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test run
+.PHONY: install lint format typecheck test run worker
 
 install:
 	uv venv && uv pip install -e ".[dev]"
@@ -18,3 +18,6 @@ test:
 
 run:
 	uvicorn ledgerly.main:app --reload
+
+worker:
+	arq ledgerly.workers.tasks.WorkerSettings
