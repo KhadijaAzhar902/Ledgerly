@@ -46,3 +46,26 @@ async def test_rejects_unsupported_file(
     files = {"file": ("x.exe", b"MZ", "application/x-msdownload")}
     r = await client.post("/api/v1/receipts", data={"account_id": account_id}, files=files, headers=auth)
     assert r.status_code == 422
+
+
+async def test_health_and_headers(client: httpx.AsyncClient) -> None:
+    r = await client.get("/health")
+    assert r.json()["status"] == "ok"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert "X-Request-ID" in r.headers
+
+
+async def test_web_login_and_dashboard(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    assert (await client.get("/dashboard")).status_code == 303
+    r = await client.post("/login", data={"email": "ana@example.com", "password": "correct-horse-battery"})
+    assert r.status_code == 303
+    client.cookies.set("access_token", r.cookies["access_token"])
+    page = await client.get("/dashboard")
+    assert page.status_code == 200 and "This month" in page.text
+
+
+async def test_web_bad_login(client: httpx.AsyncClient) -> None:
+    r = await client.post("/login", data={"email": "nobody@example.com", "password": "whatever1"})
+    assert r.status_code == 401

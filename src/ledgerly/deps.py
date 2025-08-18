@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,8 +35,11 @@ async def user_from_token(session: AsyncSession, token: str | None) -> User:
     return user
 
 
-async def get_current_user(session: SessionDep, token: Annotated[str | None, Depends(oauth2)]) -> User:
-    return await user_from_token(session, token)
+async def get_current_user(
+    request: Request, session: SessionDep, token: Annotated[str | None, Depends(oauth2)]
+) -> User:
+    # The API uses a Bearer header; the web dashboard uses an HTTP-only cookie.
+    return await user_from_token(session, token or request.cookies.get("access_token"))
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

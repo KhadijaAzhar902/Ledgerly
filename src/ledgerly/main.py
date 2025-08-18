@@ -3,8 +3,10 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from ledgerly import __version__
 from ledgerly.api import api_router, live
@@ -12,6 +14,7 @@ from ledgerly.config import get_settings
 from ledgerly.db import create_all, get_engine
 from ledgerly.logging_config import setup_logging
 from ledgerly.middleware import RequestContextMiddleware
+from ledgerly.web.routes import router as web_router
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +55,8 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     app.include_router(api_router)
     app.include_router(live.router)
+    app.include_router(web_router)
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
     return app
 
 

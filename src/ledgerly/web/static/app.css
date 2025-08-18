@@ -1,0 +1,10 @@
+.tile {
+  border-radius: 0.75rem;
+  border: 1px solid rgb(226 232 240);
+  background: #fff;
+  padding: 1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .tile { background: rgb(15 23 42); border-color: rgb(30 41 59); }
+}
