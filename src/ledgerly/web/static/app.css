@@ -4,7 +4,21 @@
   background: #fff;
   padding: 1rem;
 }
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(226 232 240);
+  overflow: hidden;
+}
+.meter-fill { height: 100%; border-radius: 4px; }
+.meter-ok   { background: rgb(71 85 105); }
+.meter-near { background: rgb(180 83 9); }
+.meter-over { background: rgb(185 28 28); }
 
 @media (prefers-color-scheme: dark) {
   .tile { background: rgb(15 23 42); border-color: rgb(30 41 59); }
+  .meter { background: rgb(30 41 59); }
+  .meter-ok   { background: rgb(148 163 184); }
+  .meter-near { background: rgb(251 191 36); }
+  .meter-over { background: rgb(248 113 113); }
 }

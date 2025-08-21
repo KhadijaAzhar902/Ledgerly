@@ -19,6 +19,27 @@
 
 <div class="grid md:grid-cols-2 gap-8">
   <section>
+    <h2 class="text-lg font-semibold mb-3">Budgets</h2>
+    {% for b in budgets %}
+    {% set state = "over" if b.percent >= 100 else ("near" if b.percent >= 80 else "ok") %}
+    <div class="mb-4">
+      <div class="flex justify-between text-sm mb-1">
+        <span>{{ b.category }}</span>
+        <span class="tabular-nums">{{ b.spent | money }} of {{ b.limit | money }}
+          {% if state == "over" %}<strong class="text-red-700 dark:text-red-400">· over budget</strong>
+          {% elif state == "near" %}<strong class="text-amber-700 dark:text-amber-400">· {{ b.percent }}% used</strong>{% endif %}
+        </span>
+      </div>
+      <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [b.percent, 100] | min }}" aria-label="{{ b.category }} budget used">
+        <div class="meter-fill meter-{{ state }}" style="width: {{ [b.percent, 100] | min }}%"></div>
+      </div>
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-500">No budgets yet. Add one with <code>POST /api/v1/budgets</code>.</p>
+    {% endfor %}
+  </section>
+
+  <section>
     <h2 class="text-lg font-semibold mb-3">Spending by category</h2>
     <table class="w-full text-sm">
       <tbody>
@@ -42,6 +63,23 @@
         <tr class="border-b border-slate-200 dark:border-slate-800">
           <td class="py-2">{{ account.name }} <span class="text-slate-500">· {{ account.type }}</span></td>
           <td class="py-2 text-right tabular-nums">{{ balance | money }} {{ account.currency }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold mb-3">Last 6 months</h2>
+    <table class="w-full text-sm">
+      <thead class="text-slate-500"><tr><th class="text-left font-normal py-1">Month</th><th class="text-right font-normal">Income</th><th class="text-right font-normal">Spending</th><th class="text-right font-normal">Net</th></tr></thead>
+      <tbody>
+      {% for p in cashflow %}
+        <tr class="border-b border-slate-200 dark:border-slate-800 tabular-nums">
+          <td class="py-2">{{ p.month.strftime("%b %Y") }}</td>
+          <td class="text-right">{{ p.income | money }}</td>
+          <td class="text-right">{{ p.expenses | money }}</td>
+          <td class="text-right">{{ p.net | money }}</td>
         </tr>
       {% endfor %}
       </tbody>

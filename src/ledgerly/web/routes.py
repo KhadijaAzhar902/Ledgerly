@@ -16,6 +16,7 @@ from ledgerly.deps import SessionDep, user_from_token
 from ledgerly.models import Account, User
 from ledgerly.security import create_token
 from ledgerly.services import reports
+from ledgerly.services.budgets import budget_status
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -94,5 +95,7 @@ async def dashboard(request: Request, session: SessionDep) -> Response:
         "user": user,
         "summary": await reports.monthly_summary(session, user.id, today),
         "balances": balances,
+        "budgets": await budget_status(session, user.id, today),
+        "cashflow": await reports.cashflow(session, user.id, today, 6),
     }
     return templates.TemplateResponse(request, "dashboard.html", context)
