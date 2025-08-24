@@ -11,9 +11,10 @@ from sqlalchemy import select
 
 from ledgerly.api.accounts import balance_of
 from ledgerly.api.auth import authenticate
+from ledgerly.api.transactions import filtered
 from ledgerly.config import get_settings
 from ledgerly.deps import SessionDep, user_from_token
-from ledgerly.models import Account, User
+from ledgerly.models import Account, Category, Transaction, User
 from ledgerly.security import create_token
 from ledgerly.services import reports
 from ledgerly.services.budgets import budget_status
@@ -99,3 +100,17 @@ async def dashboard(request: Request, session: SessionDep) -> Response:
         "cashflow": await reports.cashflow(session, user.id, today, 6),
     }
     return templates.TemplateResponse(request, "dashboard.html", context)
+
+
+@router.get("/transactions", response_class=HTMLResponse)
+async def transactions_page(request: Request, session: SessionDep, q: str = "") -> Response:
+    user = await web_user(request, session)
+    if user is None:
+        return to_login()
+    query = filtered(user.id, None, None, None, None, q or None, None, None, False)
+    rows = list(await session.scalars(query.order_by(Transaction.date.desc()).limit(100)))
+    names = {c.id: c.name for c in await session.scalars(select(Category).where(Category.user_id == user.id))}
+    context = {"user": user, "rows": rows, "names": names, "q": q}
+    # HTMX search requests only need the table body.
+    template = "_tx_rows.html" if request.headers.get("HX-Request") else "transactions.html"
+    return templates.TemplateResponse(request, template, context)
