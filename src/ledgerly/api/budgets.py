@@ -8,6 +8,7 @@ from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Budget, Category
 from ledgerly.schemas.finance import BudgetCreate, BudgetOut, BudgetStatus
 from ledgerly.services.budgets import budget_status, check_alerts
+from ledgerly.services.notifications import manager
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
@@ -60,4 +61,6 @@ async def run_alert_check(
     user: CurrentUser, session: SessionDep, month: date | None = None
 ) -> dict[str, object]:
     alerts = await check_alerts(session, user.id, month or date.today())
+    for alert in alerts:
+        await manager.send(user.id, alert)
     return {"alerts": alerts}

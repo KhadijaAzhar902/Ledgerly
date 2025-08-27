@@ -25,5 +25,7 @@
   <main class="max-w-6xl mx-auto px-4 py-8">
     {% block content %}{% endblock %}
   </main>
+  <div id="toast" class="fixed bottom-4 right-4 space-y-2" aria-live="polite"></div>
+  {% if user %}<script src="/static/alerts.js"></script>{% endif %}
 </body>
 </html>

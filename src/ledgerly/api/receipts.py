@@ -9,6 +9,7 @@ from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Account, Receipt
 from ledgerly.schemas.insights import ReceiptOut
 from ledgerly.services import receipts
+from ledgerly.services.notifications import manager
 
 router = APIRouter(prefix="/receipts", tags=["receipts"])
 log = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ async def upload_receipt(
         await queue.enqueue_job("process_receipt", receipt.id)
     else:
         await receipts.process(session, receipt)
+        await manager.send(user.id, {"type": "receipt", "id": receipt.id, "status": receipt.status})
     return receipt
 
 

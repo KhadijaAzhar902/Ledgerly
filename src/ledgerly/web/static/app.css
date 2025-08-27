@@ -22,3 +22,12 @@
   .meter-near { background: rgb(251 191 36); }
   .meter-over { background: rgb(248 113 113); }
 }
+
+.toast {
+  border-radius: 0.5rem;
+  background: rgb(15 23 42);
+  color: #fff;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+}

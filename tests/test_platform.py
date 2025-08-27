@@ -1,10 +1,12 @@
-"""Account management and security settings."""
+"""Account management, security settings and live alerts."""
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from ledgerly.config import Settings
+from ledgerly.services.notifications import ConnectionManager
 from tests.conftest import add_tx, register_and_login
 
 PASSWORD = "correct-horse-battery"
@@ -37,3 +39,39 @@ def test_production_needs_real_secret() -> None:
     with pytest.raises(ValidationError):
         Settings(environment="production")
     Settings(environment="production", secret_key="x" * 48)
+
+
+def test_websocket_alerts() -> None:
+    from ledgerly.main import app
+    from ledgerly.security import create_token
+
+    with TestClient(app) as client:
+        r = client.post("/api/v1/auth/register", json={"email": "ws@example.com", "password": PASSWORD})
+        token = create_token(str(r.json()["id"]))
+        with client.websocket_connect(f"/ws/alerts?token={token}") as socket:
+            socket.send_text("ping")
+            assert socket.receive_text() == "pong"
+
+
+def test_websocket_rejects_bad_token() -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    from ledgerly.main import app
+
+    with (
+        TestClient(app) as client,
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/ws/alerts?token=nope") as socket,
+    ):
+        socket.receive_text()
+
+
+async def test_connection_manager_drops_dead_sockets() -> None:
+    class Dead:
+        async def send_text(self, _: str) -> None:
+            raise RuntimeError("closed")
+
+    manager = ConnectionManager()
+    manager._sockets[1].add(Dead())  # type: ignore[arg-type]
+    assert await manager.send(1, {"type": "x"}) == 0
+    assert manager.connected(1) == 0
