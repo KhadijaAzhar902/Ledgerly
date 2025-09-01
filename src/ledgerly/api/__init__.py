@@ -8,6 +8,7 @@ from ledgerly.api import (
     imports,
     live,
     receipts,
+    recurring,
     reports,
     transactions,
 )
@@ -20,6 +21,7 @@ for module in (
     transactions,
     imports,
     budgets,
+    recurring,
     receipts,
     reports,
 ):

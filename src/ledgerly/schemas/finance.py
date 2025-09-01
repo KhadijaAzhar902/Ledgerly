@@ -1,4 +1,4 @@
-"""Request and response schemas for the finance API."""
+"""Schemas for accounts, categories, transactions, budgets and recurring payments."""
 
 import datetime as dt
 from decimal import Decimal
@@ -135,3 +135,25 @@ class BudgetStatus(BaseModel):
     spent: Decimal
     remaining: Decimal
     percent: float
+
+
+# ---- recurring ----
+class RecurringCreate(BaseModel):
+    account_id: int
+    merchant: str = Field(min_length=1, max_length=120)
+    amount: Decimal
+    interval_days: int = Field(ge=1, le=366)
+    next_due: dt.date
+    category_id: int | None = None
+
+
+class RecurringOut(ORMModel):
+    id: int
+    account_id: int
+    category_id: int | None
+    merchant: str
+    amount: Decimal
+    interval_days: int
+    next_due: dt.date
+    active: bool
+    auto_detected: bool
