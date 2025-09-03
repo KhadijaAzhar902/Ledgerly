@@ -4,6 +4,7 @@ from sqlalchemy import select
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Account, Category, RecurringPayment
 from ledgerly.schemas.finance import RecurringCreate, RecurringOut
+from ledgerly.services import recurring
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
@@ -27,6 +28,11 @@ async def create_recurring(data: RecurringCreate, user: CurrentUser, session: Se
     session.add(payment)
     await session.commit()
     return payment
+
+
+@router.post("/detect", response_model=list[RecurringOut])
+async def detect(user: CurrentUser, session: SessionDep) -> list[RecurringPayment]:
+    return await recurring.detect_and_save(session, user.id)
 
 
 @router.post("/{payment_id}/toggle", response_model=RecurringOut)

@@ -1,12 +1,27 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from ledgerly.services import recurring
 from ledgerly.services.categorizer import Rule, match_rule
 from ledgerly.services.currency import DEFAULT_RATES, UnknownCurrency, convert
 from ledgerly.services.dates import add_months, month_end
 from ledgerly.services.merchants import normalize_merchant
+
+
+def fake_tx(**kw: Any) -> Any:
+    base = {
+        "id": 0,
+        "account_id": 1,
+        "category_id": 1,
+        "merchant": "Netflix",
+        "amount": Decimal("-15.49"),
+        "currency": "USD",
+    }
+    return SimpleNamespace(**(base | kw))
 
 
 @pytest.mark.parametrize(
@@ -32,6 +47,28 @@ def test_date_helpers() -> None:
     assert add_months(date(2027, 1, 31), 1) == date(2027, 2, 28)
     assert add_months(date(2027, 3, 15), -3) == date(2026, 12, 15)
     assert month_end(date(2028, 2, 3)) == date(2028, 2, 29)
+
+
+def test_recurring_detection() -> None:
+    start = date(2027, 1, 5)
+    txs = [fake_tx(date=add_months(start, i)) for i in range(5)]
+    noise = [
+        fake_tx(merchant="Starbucks", date=start + timedelta(days=d), amount=Decimal("-4"))
+        for d in (1, 3, 9, 30)
+    ]
+    found = recurring.detect(txs + noise)
+    assert len(found) == 1
+    assert found[0].interval_days == 30
+    assert found[0].next_due == date(2027, 6, 4)
+
+
+def test_recurring_rejects_varying_amounts() -> None:
+    start = date(2027, 1, 1)
+    txs = [
+        fake_tx(date=start + timedelta(days=7 * i), amount=Decimal(-a))
+        for i, a in enumerate((10, 50, 12, 90))
+    ]
+    assert recurring.detect(txs) == []
 
 
 def test_currency_conversion() -> None:
