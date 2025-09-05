@@ -1,5 +1,6 @@
 """Find subscriptions and bills in transaction history, and post them when they fall due."""
 
+import hashlib
 import itertools
 import statistics
 from collections import defaultdict
@@ -11,7 +12,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ledgerly.models import RecurringPayment, Transaction
+from ledgerly.models import RecurringPayment, Transaction, TransactionSource
 
 # Typical billing cycles (days) and how far an actual gap may drift from them.
 CYCLES = {7: 1, 14: 2, 30: 3, 91: 6, 365: 10}
@@ -98,3 +99,34 @@ async def detect_and_save(session: AsyncSession, user_id: int) -> list[Recurring
         created.append(payment)
     await session.commit()
     return created
+
+
+async def post_due(session: AsyncSession, today: date, user_id: int | None = None) -> int:
+    """Create transactions for every active recurring payment due on or before `today`."""
+    query = select(RecurringPayment).where(
+        RecurringPayment.active.is_(True), RecurringPayment.next_due <= today
+    )
+    if user_id is not None:
+        query = query.where(RecurringPayment.user_id == user_id)
+    posted = 0
+    for payment in await session.scalars(query):
+        while payment.next_due <= today:
+            key = f"recurring|{payment.id}|{payment.next_due.isoformat()}"
+            session.add(
+                Transaction(
+                    user_id=payment.user_id,
+                    account_id=payment.account_id,
+                    category_id=payment.category_id,
+                    date=payment.next_due,
+                    amount=payment.amount,
+                    description=f"{payment.merchant} (scheduled)",
+                    merchant=payment.merchant,
+                    source=TransactionSource.RECURRING,
+                    fingerprint=hashlib.sha256(key.encode()).hexdigest(),
+                    tags=["recurring"],
+                )
+            )
+            payment.next_due += timedelta(days=payment.interval_days)
+            posted += 1
+    await session.commit()
+    return posted

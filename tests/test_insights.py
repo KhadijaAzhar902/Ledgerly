@@ -3,6 +3,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 from ledgerly.services import recurring
@@ -10,6 +11,7 @@ from ledgerly.services.categorizer import Rule, match_rule
 from ledgerly.services.currency import DEFAULT_RATES, UnknownCurrency, convert
 from ledgerly.services.dates import add_months, month_end
 from ledgerly.services.merchants import normalize_merchant
+from tests.conftest import add_tx
 
 
 def fake_tx(**kw: Any) -> Any:
@@ -76,3 +78,13 @@ def test_currency_conversion() -> None:
     assert convert(Decimal("92"), "EUR", "USD", DEFAULT_RATES) == Decimal("100.00")
     with pytest.raises(UnknownCurrency):
         convert(Decimal("1"), "USD", "XXX", DEFAULT_RATES)
+
+
+async def test_recurring_endpoints(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    start = date.today() - timedelta(days=150)
+    for i in range(4):
+        await add_tx(client, auth, account_id, add_months(start, i).isoformat(), "-9.99", "SPOTIFY P123")
+    r = await client.post("/api/v1/recurring/detect", headers=auth)
+    assert [p["merchant"] for p in r.json()] == ["Spotify P123"]
+    r = await client.post("/api/v1/recurring/post-due", headers=auth)
+    assert r.json()["posted"] >= 1

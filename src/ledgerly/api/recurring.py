@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Response, status
 from sqlalchemy import select
 
@@ -33,6 +35,11 @@ async def create_recurring(data: RecurringCreate, user: CurrentUser, session: Se
 @router.post("/detect", response_model=list[RecurringOut])
 async def detect(user: CurrentUser, session: SessionDep) -> list[RecurringPayment]:
     return await recurring.detect_and_save(session, user.id)
+
+
+@router.post("/post-due")
+async def post_due(user: CurrentUser, session: SessionDep) -> dict[str, int]:
+    return {"posted": await recurring.post_due(session, date.today(), user.id)}
 
 
 @router.post("/{payment_id}/toggle", response_model=RecurringOut)
