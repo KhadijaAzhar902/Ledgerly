@@ -70,6 +70,23 @@
   </section>
 
   <section>
+    <h2 class="text-lg font-semibold mb-3">Upcoming bills (next 14 days)</h2>
+    <table class="w-full text-sm">
+      <tbody>
+      {% for bill in upcoming %}
+        <tr class="border-b border-slate-200 dark:border-slate-800">
+          <td class="py-2 tabular-nums whitespace-nowrap">{{ bill.next_due.strftime("%d %b") }}</td>
+          <td class="py-2">{{ bill.merchant }}</td>
+          <td class="py-2 text-right tabular-nums">{{ bill.amount | money }}</td>
+        </tr>
+      {% else %}
+        <tr><td class="py-2 text-slate-500">Nothing due in the next two weeks.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
     <h2 class="text-lg font-semibold mb-3">Last 6 months</h2>
     <table class="w-full text-sm">
       <thead class="text-slate-500"><tr><th class="text-left font-normal py-1">Month</th><th class="text-right font-normal">Income</th><th class="text-right font-normal">Spending</th><th class="text-right font-normal">Net</th></tr></thead>

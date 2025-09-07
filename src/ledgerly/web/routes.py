@@ -1,6 +1,6 @@
 """Server-rendered dashboard built with Jinja2 templates and HTMX."""
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -14,7 +14,7 @@ from ledgerly.api.auth import authenticate
 from ledgerly.api.transactions import filtered
 from ledgerly.config import get_settings
 from ledgerly.deps import SessionDep, user_from_token
-from ledgerly.models import Account, Category, Transaction, User
+from ledgerly.models import Account, Category, RecurringPayment, Transaction, User
 from ledgerly.security import create_token
 from ledgerly.services import reports
 from ledgerly.services.budgets import budget_status
@@ -98,6 +98,17 @@ async def dashboard(request: Request, session: SessionDep) -> Response:
         "balances": balances,
         "budgets": await budget_status(session, user.id, today),
         "cashflow": await reports.cashflow(session, user.id, today, 6),
+        "upcoming": list(
+            await session.scalars(
+                select(RecurringPayment)
+                .where(
+                    RecurringPayment.user_id == user.id,
+                    RecurringPayment.active.is_(True),
+                    RecurringPayment.next_due <= today + timedelta(days=14),
+                )
+                .order_by(RecurringPayment.next_due)
+            )
+        ),
     }
     return templates.TemplateResponse(request, "dashboard.html", context)
 
