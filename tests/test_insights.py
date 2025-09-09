@@ -88,3 +88,18 @@ async def test_recurring_endpoints(client: httpx.AsyncClient, auth: dict[str, st
     assert [p["merchant"] for p in r.json()] == ["Spotify P123"]
     r = await client.post("/api/v1/recurring/post-due", headers=auth)
     assert r.json()["posted"] >= 1
+
+
+async def test_portfolio(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+    await client.post(
+        "/api/v1/holdings", json={"symbol": "vti", "quantity": "10", "cost_basis": "2000"}, headers=auth
+    )
+    await client.post(
+        "/api/v1/holdings", json={"symbol": "NEW", "quantity": "1", "cost_basis": "50"}, headers=auth
+    )
+    await client.put("/api/v1/prices", json={"symbol": "VTI", "price": "250"}, headers=auth)
+    data = (await client.get("/api/v1/portfolio", headers=auth)).json()
+    assert data["total_value"] == "2550.00"
+    assert data["total_gain"] == "500.00"
+    vti = next(h for h in data["holdings"] if h["symbol"] == "VTI")
+    assert vti["gain_percent"] == 25.0

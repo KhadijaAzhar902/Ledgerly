@@ -6,6 +6,7 @@ from ledgerly.api import (
     budgets,
     categories,
     imports,
+    investments,
     live,
     receipts,
     recurring,
@@ -23,6 +24,7 @@ for module in (
     budgets,
     recurring,
     receipts,
+    investments,
     reports,
 ):
     api_router.include_router(module.router)

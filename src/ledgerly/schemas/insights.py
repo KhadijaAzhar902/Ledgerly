@@ -2,9 +2,9 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ledgerly.models import ReceiptStatus
 from ledgerly.schemas.common import ORMModel
@@ -44,3 +44,40 @@ class ReceiptOut(ORMModel):
     extracted: dict[str, Any]
     error: str
     created_at: datetime
+
+
+class HoldingCreate(BaseModel):
+    symbol: str = Field(min_length=1, max_length=20, pattern=r"^[A-Za-z0-9.\-]+$")
+    asset_type: Literal["stock", "etf", "fund", "crypto", "bond"] = "stock"
+    quantity: Decimal = Field(gt=0)
+    cost_basis: Decimal = Field(ge=0)
+    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+
+
+class HoldingOut(ORMModel):
+    id: int
+    symbol: str
+    asset_type: str
+    quantity: Decimal
+    cost_basis: Decimal
+    currency: str
+
+
+class HoldingValuation(HoldingOut):
+    price: Decimal | None
+    market_value: Decimal | None
+    gain: Decimal | None
+    gain_percent: float | None
+
+
+class PortfolioSummary(BaseModel):
+    holdings: list[HoldingValuation]
+    total_cost: Decimal
+    total_value: Decimal
+    total_gain: Decimal
+
+
+class PriceUpdate(BaseModel):
+    symbol: str
+    price: Decimal = Field(gt=0)
+    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
