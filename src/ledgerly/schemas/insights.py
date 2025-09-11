@@ -81,3 +81,8 @@ class PriceUpdate(BaseModel):
     symbol: str
     price: Decimal = Field(gt=0)
     currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+
+
+class RateUpdate(BaseModel):
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    per_usd: Decimal = Field(gt=0)

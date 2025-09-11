@@ -71,3 +71,12 @@ async def user_converter(session: AsyncSession, user_id: int) -> Converter:
     """Converter into the user's base currency, which is what every report is shown in."""
     base = await session.scalar(select(User.base_currency).where(User.id == user_id))
     return await converter_for(session, base or "USD")
+
+
+async def set_rate(session: AsyncSession, currency: str, per_usd: Decimal) -> None:
+    row = await session.get(ExchangeRate, currency)
+    if row is None:
+        session.add(ExchangeRate(currency=currency, per_usd=per_usd))
+    else:
+        row.per_usd = per_usd
+    await session.commit()

@@ -4,8 +4,8 @@ from sqlalchemy.exc import IntegrityError
 
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Holding
-from ledgerly.schemas.insights import HoldingCreate, HoldingOut, PortfolioSummary, PriceUpdate
-from ledgerly.services import investments
+from ledgerly.schemas.insights import HoldingCreate, HoldingOut, PortfolioSummary, PriceUpdate, RateUpdate
+from ledgerly.services import currency, investments
 
 router = APIRouter(tags=["investments"])
 
@@ -44,3 +44,14 @@ async def get_portfolio(user: CurrentUser, session: SessionDep) -> PortfolioSumm
 async def update_price(data: PriceUpdate, user: CurrentUser, session: SessionDep) -> dict[str, str]:
     await investments.set_price(session, data.symbol, data.price, data.currency)
     return {"symbol": data.symbol.upper(), "price": str(data.price)}
+
+
+@router.get("/rates")
+async def list_rates(user: CurrentUser, session: SessionDep) -> dict[str, str]:
+    return {k: str(v) for k, v in sorted((await currency.get_rates(session)).items())}
+
+
+@router.put("/rates")
+async def update_rate(data: RateUpdate, user: CurrentUser, session: SessionDep) -> dict[str, str]:
+    await currency.set_rate(session, data.currency, data.per_usd)
+    return {"currency": data.currency, "per_usd": str(data.per_usd)}
