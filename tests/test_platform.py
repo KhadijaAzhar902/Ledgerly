@@ -1,11 +1,15 @@
 """Account management, security settings and live alerts."""
 
+from decimal import Decimal
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ledgerly.config import Settings
+from ledgerly.services import currency
 from ledgerly.services.notifications import ConnectionManager
 from tests.conftest import add_tx, register_and_login
 
@@ -75,3 +79,13 @@ async def test_connection_manager_drops_dead_sockets() -> None:
     manager._sockets[1].add(Dead())  # type: ignore[arg-type]
     assert await manager.send(1, {"type": "x"}) == 0
     assert manager.connected(1) == 0
+
+
+async def test_refresh_rates(session: AsyncSession) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"base": "USD", "rates": {"EUR": 0.9, "GBP": 0.8}})
+
+    count = await currency.refresh_rates(session, transport=httpx.MockTransport(handler))
+    assert count == 2
+    rates = await currency.get_rates(session)
+    assert rates["EUR"] == Decimal("0.9")

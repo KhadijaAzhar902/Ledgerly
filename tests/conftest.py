@@ -7,9 +7,10 @@ os.environ["LEDGERLY_AI_ENABLED"] = "false"
 
 import httpx
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ledgerly.config import get_settings
-from ledgerly.db import configure_engine
+from ledgerly.db import configure_engine, get_sessionmaker
 from ledgerly.models import Base
 
 
@@ -23,6 +24,12 @@ async def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIter
     yield
     await engine.dispose()
     get_settings.cache_clear()
+
+
+@pytest.fixture
+async def session() -> AsyncIterator[AsyncSession]:
+    async with get_sessionmaker()() as s:
+        yield s
 
 
 @pytest.fixture

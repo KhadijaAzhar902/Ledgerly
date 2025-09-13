@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 from decimal import ROUND_HALF_EVEN, Decimal
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +14,7 @@ log = logging.getLogger(__name__)
 
 Converter = Callable[[Decimal, str], Decimal]
 
-# Units of each currency per 1 USD. Approximate.
+# Units of each currency per 1 USD. Approximate; refresh with `ledgerly rates refresh`.
 DEFAULT_RATES: dict[str, Decimal] = {
     "USD": Decimal("1"),
     "EUR": Decimal("0.92"),
@@ -61,7 +62,7 @@ async def converter_for(session: AsyncSession, base: str) -> Converter:
         except UnknownCurrency:
             if currency not in warned:
                 warned.add(currency)
-                log.warning("no exchange rate for %s", currency)
+                log.warning("no exchange rate for %s; run `ledgerly rates refresh` or PUT /rates", currency)
             return Decimal(amount)
 
     return to_base
@@ -80,3 +81,20 @@ async def set_rate(session: AsyncSession, currency: str, per_usd: Decimal) -> No
     else:
         row.per_usd = per_usd
     await session.commit()
+
+
+async def refresh_rates(
+    session: AsyncSession,
+    url: str = "https://api.frankfurter.app/latest?from=USD",
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> int:
+    """Download current rates from the free Frankfurter API (European Central Bank data)."""
+    async with httpx.AsyncClient(timeout=10, transport=transport) as http:
+        response = await http.get(url)
+        response.raise_for_status()
+        data = response.json()
+    count = 0
+    for currency, rate in data.get("rates", {}).items():
+        await set_rate(session, currency, Decimal(str(rate)))
+        count += 1
+    return count

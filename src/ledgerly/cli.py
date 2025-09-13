@@ -13,10 +13,12 @@ from sqlalchemy import select
 from ledgerly.db import create_all, get_sessionmaker
 from ledgerly.models import Account, Transaction, User
 from ledgerly.schemas.auth import UserCreate
-from ledgerly.services import reports
+from ledgerly.services import currency, reports
 from ledgerly.services.importer import ImportFormatError, import_rows, parse_csv
 
 app = typer.Typer(help="Ledgerly: AI-powered personal finance.", no_args_is_help=True)
+rates_app = typer.Typer(help="Currency exchange rates.")
+app.add_typer(rates_app, name="rates")
 console = Console()
 
 
@@ -140,6 +142,18 @@ def export(email: str, output: Path, year: Annotated[int, typer.Option(help="Onl
         writer.writerow(["date", "description", "merchant", "amount", "currency"])
         writer.writerows(rows)
     console.print(f"Wrote {len(rows)} transactions to {output}.")
+
+
+@rates_app.command("refresh")
+def rates_refresh() -> None:
+    """Download today's exchange rates."""
+
+    async def run() -> None:
+        async with get_sessionmaker()() as session:
+            count = await currency.refresh_rates(session)
+        console.print(f"Updated {count} exchange rates.")
+
+    asyncio.run(run())
 
 
 @app.command()
