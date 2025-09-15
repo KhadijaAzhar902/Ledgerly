@@ -7,11 +7,14 @@ import httpx
 import pytest
 
 from ledgerly.services import recurring
+from ledgerly.services.anomalies import find_anomalies, robust_z
 from ledgerly.services.categorizer import Rule, match_rule
 from ledgerly.services.currency import DEFAULT_RATES, UnknownCurrency, convert
 from ledgerly.services.dates import add_months, month_end
 from ledgerly.services.merchants import normalize_merchant
 from tests.conftest import add_tx
+
+TODAY = date(2027, 7, 15)
 
 
 def fake_tx(**kw: Any) -> Any:
@@ -73,6 +76,18 @@ def test_recurring_rejects_varying_amounts() -> None:
     assert recurring.detect(txs) == []
 
 
+def test_robust_z() -> None:
+    history = [10.0, 11, 9, 10, 12, 10, 300]
+    assert robust_z(history, 300) > 10
+    assert abs(robust_z(history, 10)) < 1
+
+
+def test_find_anomalies() -> None:
+    txs = [fake_tx(id=i, amount=Decimal(-a), date=TODAY) for i, a in enumerate((40, 42, 38, 41, 39, 45, 400))]
+    flagged = find_anomalies(txs, threshold=3.5)
+    assert [tx.id for tx, _ in flagged] == [6]
+
+
 def test_currency_conversion() -> None:
     assert convert(Decimal("100"), "USD", "EUR", DEFAULT_RATES) == Decimal("92.00")
     assert convert(Decimal("92"), "EUR", "USD", DEFAULT_RATES) == Decimal("100.00")
@@ -88,6 +103,15 @@ async def test_recurring_endpoints(client: httpx.AsyncClient, auth: dict[str, st
     assert [p["merchant"] for p in r.json()] == ["Spotify P123"]
     r = await client.post("/api/v1/recurring/post-due", headers=auth)
     assert r.json()["posted"] >= 1
+
+
+async def test_anomaly_endpoint(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    for amount in ("-40", "-42", "-38", "-41", "-39", "-44", "-600"):
+        await add_tx(client, auth, account_id, "2027-05-02", amount, "Whole Foods")
+    r = await client.get("/api/v1/insights/anomalies", headers=auth)
+    assert [a["amount"] for a in r.json()] == ["-600.00"]
+    r = await client.get("/api/v1/transactions", params={"anomalies": True}, headers=auth)
+    assert r.json()["total"] == 1
 
 
 async def test_portfolio(client: httpx.AsyncClient, auth: dict[str, str]) -> None:

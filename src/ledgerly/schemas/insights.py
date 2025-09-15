@@ -86,3 +86,12 @@ class PriceUpdate(BaseModel):
 class RateUpdate(BaseModel):
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     per_usd: Decimal = Field(gt=0)
+
+
+class AnomalyOut(BaseModel):
+    transaction_id: int
+    date: date
+    description: str
+    amount: Decimal
+    category: str
+    score: float

@@ -100,6 +100,7 @@ class TransactionOut(ORMModel):
     notes: str
     tags: list[str]
     source: TransactionSource
+    is_anomaly: bool
 
 
 class BulkCategorize(BaseModel):

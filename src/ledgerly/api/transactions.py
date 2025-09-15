@@ -35,6 +35,7 @@ def filtered(
     min_amount: Decimal | None,
     max_amount: Decimal | None,
     uncategorized: bool,
+    anomalies: bool,
 ) -> Select[Transaction]:
     query = select(Transaction).where(Transaction.user_id == user_id)
     if account_id is not None:
@@ -43,6 +44,8 @@ def filtered(
         query = query.where(Transaction.category_id == category_id)
     if uncategorized:
         query = query.where(Transaction.category_id.is_(None))
+    if anomalies:
+        query = query.where(Transaction.is_anomaly.is_(True))
     if start is not None:
         query = query.where(Transaction.date >= start)
     if end is not None:
@@ -75,10 +78,13 @@ async def list_transactions(
     min_amount: Decimal | None = None,
     max_amount: Decimal | None = None,
     uncategorized: bool = False,
+    anomalies: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> Page[TransactionOut]:
-    query = filtered(user.id, account_id, category_id, start, end, q, min_amount, max_amount, uncategorized)
+    query = filtered(
+        user.id, account_id, category_id, start, end, q, min_amount, max_amount, uncategorized, anomalies
+    )
     total = await session.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = await session.scalars(
         query.order_by(Transaction.date.desc(), Transaction.id.desc()).limit(limit).offset(offset)
@@ -115,7 +121,7 @@ async def export_csv(
     start: date | None = None,
     end: date | None = None,
 ) -> StreamingResponse:
-    query = filtered(user.id, None, None, start, end, None, None, None, False)
+    query = filtered(user.id, None, None, start, end, None, None, None, False, False)
     names = {c.id: c.name for c in await session.scalars(select(Category).where(Category.user_id == user.id))}
     buffer = io.StringIO()
     writer = csv.writer(buffer)

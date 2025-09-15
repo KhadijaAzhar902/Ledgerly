@@ -39,3 +39,4 @@ class Transaction(TimestampMixin, Base):
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     source: Mapped[TransactionSource] = mapped_column(String(20), default=TransactionSource.MANUAL)
     fingerprint: Mapped[str] = mapped_column(String(64))
+    is_anomaly: Mapped[bool] = mapped_column(default=False)

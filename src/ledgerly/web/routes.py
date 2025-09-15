@@ -118,7 +118,7 @@ async def transactions_page(request: Request, session: SessionDep, q: str = "") 
     user = await web_user(request, session)
     if user is None:
         return to_login()
-    query = filtered(user.id, None, None, None, None, q or None, None, None, False)
+    query = filtered(user.id, None, None, None, None, q or None, None, None, False, False)
     rows = list(await session.scalars(query.order_by(Transaction.date.desc()).limit(100)))
     names = {c.id: c.name for c in await session.scalars(select(Category).where(Category.user_id == user.id))}
     context = {"user": user, "rows": rows, "names": names, "q": q}

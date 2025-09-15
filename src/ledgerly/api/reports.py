@@ -4,8 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from ledgerly.deps import CurrentUser, SessionDep
-from ledgerly.schemas.insights import CashflowPoint, MonthlySummary
-from ledgerly.services import reports
+from ledgerly.schemas.insights import AnomalyOut, CashflowPoint, MonthlySummary
+from ledgerly.services import anomalies, reports
 from ledgerly.services.dates import month_range
 
 router = APIRouter(tags=["insights"])
@@ -33,3 +33,8 @@ async def merchants(
 ) -> list[dict[str, object]]:
     default_start, default_end = month_range(date.today())
     return await reports.top_merchants(session, user.id, start or default_start, end or default_end, limit)
+
+
+@router.get("/insights/anomalies", response_model=list[AnomalyOut])
+async def find_anomalies(user: CurrentUser, session: SessionDep) -> list[AnomalyOut]:
+    return await anomalies.detect(session, user.id)

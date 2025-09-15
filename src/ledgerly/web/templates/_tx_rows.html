@@ -1,7 +1,8 @@
 {% for tx in rows %}
 <tr class="border-b border-slate-200 dark:border-slate-800">
   <td class="py-2 tabular-nums whitespace-nowrap">{{ tx.date.isoformat() }}</td>
-  <td class="py-2">{{ tx.merchant or tx.description }}</td>
+  <td class="py-2">{{ tx.merchant or tx.description }}
+    {% if tx.is_anomaly %}<span class="ml-1 text-xs font-medium text-amber-700 dark:text-amber-400">⚠ unusual</span>{% endif %}</td>
   <td class="py-2 text-slate-600 dark:text-slate-300">{{ names.get(tx.category_id, "Uncategorized") }}</td>
   <td class="py-2 text-right tabular-nums">{{ tx.amount | money }} {{ tx.currency }}</td>
 </tr>

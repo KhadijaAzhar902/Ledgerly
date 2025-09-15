@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 60.0
 
     budget_alert_thresholds: list[int] = [80, 100]
+    anomaly_z_threshold: float = 3.5
 
     @model_validator(mode="after")
     def _require_real_secret(self) -> Self:
