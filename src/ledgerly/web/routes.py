@@ -109,6 +109,14 @@ async def dashboard(request: Request, session: SessionDep) -> Response:
                 .order_by(RecurringPayment.next_due)
             )
         ),
+        "unusual": list(
+            await session.scalars(
+                select(Transaction)
+                .where(Transaction.user_id == user.id, Transaction.is_anomaly.is_(True))
+                .order_by(Transaction.date.desc())
+                .limit(5)
+            )
+        ),
     }
     return templates.TemplateResponse(request, "dashboard.html", context)
 
