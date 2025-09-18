@@ -12,9 +12,11 @@ from ledgerly.services.categorizer import Rule, match_rule
 from ledgerly.services.currency import DEFAULT_RATES, UnknownCurrency, convert
 from ledgerly.services.dates import add_months, month_end
 from ledgerly.services.merchants import normalize_merchant
+from ledgerly.services.nl_query import parse_question
 from tests.conftest import add_tx
 
 TODAY = date(2027, 7, 15)
+CATS = ["Dining", "Groceries", "Rent", "Other income"]
 
 
 def fake_tx(**kw: Any) -> Any:
@@ -93,6 +95,46 @@ def test_currency_conversion() -> None:
     assert convert(Decimal("92"), "EUR", "USD", DEFAULT_RATES) == Decimal("100.00")
     with pytest.raises(UnknownCurrency):
         convert(Decimal("1"), "USD", "XXX", DEFAULT_RATES)
+
+
+@pytest.mark.parametrize(
+    ("question", "metric", "category", "start", "end"),
+    [
+        (
+            "How much did I spend on dining last month?",
+            "spent",
+            "Dining",
+            date(2027, 6, 1),
+            date(2027, 6, 30),
+        ),
+        ("how much did I earn this year", "income", None, date(2027, 1, 1), TODAY),
+        ("How many grocery trips in March?", "count", None, date(2027, 3, 1), date(2027, 3, 31)),
+        ("average groceries spend in May 2027", "average", "Groceries", date(2027, 5, 1), date(2027, 5, 31)),
+        ("top merchants last 30 days", "top_merchants", None, TODAY - timedelta(days=29), TODAY),
+        ("breakdown by category in december", "by_category", None, date(2026, 12, 1), date(2026, 12, 31)),
+    ],
+)
+def test_parse_question(question: str, metric: str, category: str | None, start: date, end: date) -> None:
+    spec = parse_question(question, TODAY, CATS)
+    assert (spec.metric, spec.category, spec.start, spec.end) == (metric, category, start, end)
+
+
+def test_parse_question_merchant() -> None:
+    spec = parse_question("How much did I spend at starbucks this year?", TODAY, CATS)
+    assert spec.merchant == "starbucks"
+
+
+async def test_chat_endpoint(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    first = date.today().replace(day=1)
+    await add_tx(client, auth, account_id, first.isoformat(), "-20.00", "Pizza restaurant")
+    await add_tx(client, auth, account_id, first.isoformat(), "-15.50", "Cafe Nero coffee")
+    r = await client.post(
+        "/api/v1/insights/chat", json={"question": "How much did I spend on dining?"}, headers=auth
+    )
+    body = r.json()
+    assert body["value"] == "35.50"
+    assert body["used_ai"] is False
+    assert "35.50" in body["answer"]
 
 
 async def test_recurring_endpoints(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:

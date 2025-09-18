@@ -4,8 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from ledgerly.deps import CurrentUser, SessionDep
-from ledgerly.schemas.insights import AnomalyOut, CashflowPoint, MonthlySummary
-from ledgerly.services import anomalies, reports
+from ledgerly.schemas.insights import AnomalyOut, CashflowPoint, ChatRequest, ChatResponse, MonthlySummary
+from ledgerly.services import anomalies, nl_query, reports
 from ledgerly.services.dates import month_range
 
 router = APIRouter(tags=["insights"])
@@ -38,3 +38,8 @@ async def merchants(
 @router.get("/insights/anomalies", response_model=list[AnomalyOut])
 async def find_anomalies(user: CurrentUser, session: SessionDep) -> list[AnomalyOut]:
     return await anomalies.detect(session, user.id)
+
+
+@router.post("/insights/chat", response_model=ChatResponse)
+async def chat(data: ChatRequest, user: CurrentUser, session: SessionDep) -> ChatResponse:
+    return await nl_query.answer(session, user.id, data.question)

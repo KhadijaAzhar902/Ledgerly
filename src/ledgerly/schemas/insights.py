@@ -1,4 +1,4 @@
-"""Schemas for reports and insights."""
+"""Schemas for reports, receipts, investments and the finance assistant."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -86,6 +86,18 @@ class PriceUpdate(BaseModel):
 class RateUpdate(BaseModel):
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     per_usd: Decimal = Field(gt=0)
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    query: dict[str, Any]
+    value: Decimal | None = None
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    used_ai: bool
 
 
 class AnomalyOut(BaseModel):
