@@ -1,5 +1,6 @@
 """AI code paths, with the Claude call replaced by a fake so tests stay offline and free."""
 
+from datetime import date
 from typing import Any
 
 import httpx
@@ -19,6 +20,15 @@ def fake_ai(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         if "Transactions (id, description, amount)" in text:
             ids = [int(line.split("\t")[0]) for line in text.splitlines() if "\t" in line]
             return {"results": [{"id": i, "category": "Health"} for i in ids]}
+        if "Question:" in text:
+            first = date.today().replace(day=1).isoformat()
+            return {
+                "metric": "spent",
+                "category": "Health",
+                "merchant": None,
+                "start": first,
+                "end": date.today().isoformat(),
+            }
         return {}
 
     monkeypatch.setattr(ai, "ai_enabled", lambda: True)
@@ -40,6 +50,18 @@ async def test_rules_skip_the_ai(
 ) -> None:
     await add_tx(client, auth, account_id, "2027-05-01", "-4.00", "STARBUCKS 1")
     assert fake_ai == []
+
+
+async def test_chat_uses_ai_spec(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int, fake_ai: list[dict[str, Any]]
+) -> None:
+    await add_tx(client, auth, account_id, date.today().isoformat(), "-30.00", "pharmacy")
+    r = await client.post(
+        "/api/v1/insights/chat", json={"question": "what did my health cost?"}, headers=auth
+    )
+    body = r.json()
+    assert body["used_ai"] is True
+    assert body["value"] == "30.00"
 
 
 async def test_structured_reports_disabled() -> None:

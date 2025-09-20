@@ -1,10 +1,11 @@
 """Answer plain-English questions about your money.
 
-The question becomes a `QuerySpec` (with a rule-based parser),
-and the spec runs as an ordinary SQLAlchemy query.
+The question becomes a `QuerySpec` (by Claude when AI is on, otherwise by a rule-based parser),
+and the spec runs as an ordinary SQLAlchemy query. The model never writes SQL.
 """
 
 import calendar
+import logging
 import re
 from datetime import date, timedelta
 from decimal import Decimal
@@ -14,11 +15,16 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ledgerly.ai import client as ai
+from ledgerly.ai.prompts import QUERY_SCHEMA, QUERY_SYSTEM
 from ledgerly.models import Category, Transaction
 from ledgerly.schemas.insights import ChatResponse
 from ledgerly.services.currency import user_converter
 from ledgerly.services.dates import add_months, last_n_days, month_range, month_start
 from ledgerly.services.reports import spending_by_category, top_merchants
+
+log = logging.getLogger(__name__)
+
 
 Metric = Literal["spent", "income", "count", "average", "top_merchants", "by_category"]
 MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
@@ -100,6 +106,17 @@ def parse_question(question: str, today: date, categories: list[str]) -> QuerySp
     return QuerySpec(metric=metric, category=category, merchant=merchant, start=start, end=end)
 
 
+async def parse_with_ai(question: str, today: date, categories: list[str]) -> QuerySpec:
+    prompt = (
+        f"Today is {today.isoformat()} ({today.strftime('%A')}).\n"
+        f"Categories: {', '.join(categories) or 'none'}\n\nQuestion: {question}"
+    )
+    data = await ai.structured(
+        system=QUERY_SYSTEM, content=[{"type": "text", "text": prompt}], schema=QUERY_SCHEMA
+    )
+    return QuerySpec.model_validate(data)
+
+
 def _money(value: Decimal) -> str:
     return f"{value:,.2f}"
 
@@ -168,8 +185,17 @@ async def answer(
 ) -> ChatResponse:
     today = today or date.today()
     categories = list(await session.scalars(select(Category.name).where(Category.user_id == user_id)))
-    spec = parse_question(question, today, categories)
+    used_ai = False
+    spec: QuerySpec | None = None
+    if ai.ai_enabled():
+        try:
+            spec = await parse_with_ai(question, today, categories)
+            used_ai = True
+        except (ai.AIUnavailable, ValueError) as exc:
+            log.info("falling back to rule-based parser: %s", exc)
+    if spec is None:
+        spec = parse_question(question, today, categories)
     text, value, rows = await run(session, user_id, spec)
     return ChatResponse(
-        answer=text, query=spec.model_dump(mode="json"), value=value, rows=rows, used_ai=False
+        answer=text, query=spec.model_dump(mode="json"), value=value, rows=rows, used_ai=used_ai
     )

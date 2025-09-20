@@ -56,3 +56,28 @@ RECEIPT_SCHEMA = {
     "required": ["merchant", "date", "currency", "total", "tax", "items"],
     "additionalProperties": False,
 }
+
+QUERY_SYSTEM = """You turn a person's question about their own finances into a query spec.
+Today's date and the person's category names are given. Choose:
+- metric: "spent" (money out), "income" (money in), "count" (number of transactions),
+  "average" (average spend per transaction), "top_merchants" or "by_category".
+- category: one of the given category names, or null for all.
+- merchant: a merchant or shop name mentioned in the question, or null.
+- start and end: the inclusive date range the question means, as YYYY-MM-DD.
+  With no time period in the question, use the current month so far."""
+
+QUERY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "metric": {
+            "type": "string",
+            "enum": ["spent", "income", "count", "average", "top_merchants", "by_category"],
+        },
+        "category": {"type": ["string", "null"]},
+        "merchant": {"type": ["string", "null"]},
+        "start": {"type": "string"},
+        "end": {"type": "string"},
+    },
+    "required": ["metric", "category", "merchant", "start", "end"],
+    "additionalProperties": False,
+}
