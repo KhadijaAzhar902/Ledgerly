@@ -25,7 +25,7 @@ def cli_db(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_import_and_report(cli_db: Path) -> None:
+def test_import_report_and_ask(cli_db: Path) -> None:
     statement = cli_db / "statement.csv"
     statement.write_text(
         "Date,Description,Amount\n2027-05-01,ACME PAYROLL,3000\n2027-05-03,TESCO 22,-80.50\n",
@@ -36,6 +36,9 @@ def test_import_and_report(cli_db: Path) -> None:
 
     result = runner.invoke(app, ["report", EMAIL, "--month", "2027-05"])
     assert "Groceries" in result.output and "3,000.00" in result.output
+
+    result = runner.invoke(app, ["ask", EMAIL, "how much did I spend on groceries in May 2027?"])
+    assert "80.50" in result.output
 
 
 def test_export(cli_db: Path) -> None:

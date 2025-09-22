@@ -17,6 +17,16 @@
   </div>
 </section>
 
+<section class="mb-8">
+  <h2 class="text-lg font-semibold mb-3">Ask about your money</h2>
+  <form hx-post="/ask" hx-target="#answer" class="flex gap-2">
+    <input name="question" required maxlength="500" placeholder="How much did I spend on dining last month?"
+           class="flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2">
+    <button class="rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4">Ask</button>
+  </form>
+  <div id="answer" class="mt-3"></div>
+</section>
+
 <div class="grid md:grid-cols-2 gap-8">
   <section>
     <h2 class="text-lg font-semibold mb-3">Budgets</h2>

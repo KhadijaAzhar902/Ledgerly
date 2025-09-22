@@ -66,6 +66,8 @@ async def test_web_login_and_dashboard(
     assert page.status_code == 200 and "This month" in page.text
     rows = await client.get("/transactions", params={"q": "x"}, headers={"HX-Request": "true"})
     assert "No transactions found" in rows.text
+    answer = await client.post("/ask", data={"question": "how much did I spend this month?"})
+    assert "You spent" in answer.text
 
 
 async def test_web_bad_login(client: httpx.AsyncClient) -> None:

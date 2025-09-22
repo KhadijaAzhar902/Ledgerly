@@ -13,7 +13,7 @@ from sqlalchemy import select
 from ledgerly.db import create_all, get_sessionmaker
 from ledgerly.models import Account, Transaction, User
 from ledgerly.schemas.auth import UserCreate
-from ledgerly.services import currency, reports
+from ledgerly.services import currency, nl_query, reports
 from ledgerly.services.importer import ImportFormatError, import_rows, parse_csv
 
 app = typer.Typer(help="Ledgerly: AI-powered personal finance.", no_args_is_help=True)
@@ -116,6 +116,19 @@ def report(email: str, month: Annotated[str, typer.Option(help="YYYY-MM")] = "")
             f"Income [green]{summary.income:,.2f}[/green]  Spending [red]{summary.expenses:,.2f}[/red]  "
             f"Net [bold]{summary.net:,.2f}[/bold]  Savings rate {summary.savings_rate}%"
         )
+
+    asyncio.run(run())
+
+
+@app.command()
+def ask(email: str, question: str) -> None:
+    """Ask a question about your money in plain English."""
+
+    async def run() -> None:
+        user = await _user(email)
+        async with get_sessionmaker()() as session:
+            result = await nl_query.answer(session, user.id, question)
+        console.print(result.answer)
 
     asyncio.run(run())
 

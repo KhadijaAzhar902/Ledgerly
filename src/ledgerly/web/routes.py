@@ -16,7 +16,7 @@ from ledgerly.config import get_settings
 from ledgerly.deps import SessionDep, user_from_token
 from ledgerly.models import Account, Category, RecurringPayment, Transaction, User
 from ledgerly.security import create_token
-from ledgerly.services import reports
+from ledgerly.services import nl_query, reports
 from ledgerly.services.budgets import budget_status
 
 router = APIRouter(include_in_schema=False)
@@ -133,3 +133,12 @@ async def transactions_page(request: Request, session: SessionDep, q: str = "") 
     # HTMX search requests only need the table body.
     template = "_tx_rows.html" if request.headers.get("HX-Request") else "transactions.html"
     return templates.TemplateResponse(request, template, context)
+
+
+@router.post("/ask", response_class=HTMLResponse)
+async def ask(request: Request, session: SessionDep, question: Annotated[str, Form()]) -> Response:
+    user = await web_user(request, session)
+    if user is None:
+        return HTMLResponse("Please sign in again.", status_code=401)
+    result = await nl_query.answer(session, user.id, question[:500])
+    return templates.TemplateResponse(request, "_answer.html", {"result": result})

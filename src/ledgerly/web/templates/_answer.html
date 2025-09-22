@@ -1,0 +1,4 @@
+<div class="tile">
+  <p>{{ result.answer }}</p>
+  <p class="mt-1 text-xs text-slate-500">{{ "Understood by Claude" if result.used_ai else "Understood by the built-in parser" }} · {{ result.query.start }} to {{ result.query.end }}</p>
+</div>
