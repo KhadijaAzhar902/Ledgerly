@@ -60,3 +60,10 @@ def test_bad_csv(cli_db: Path) -> None:
     bad = cli_db / "bad.csv"
     bad.write_text("nothing useful\n", encoding="utf-8")
     assert runner.invoke(app, ["import", EMAIL, "1", str(bad)]).exit_code == 1
+
+
+def test_seed_demo(cli_db: Path) -> None:
+    result = runner.invoke(app, ["seed-demo", "--months", "2"])
+    assert result.exit_code == 0, result.output
+    result = runner.invoke(app, ["detect-recurring", "demo@ledgerly.dev"])
+    assert "new recurring payments" in result.output

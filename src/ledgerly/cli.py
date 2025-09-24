@@ -1,7 +1,9 @@
 """Command-line interface:  ledgerly --help"""
 
 import asyncio
-from datetime import date
+import random
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
@@ -11,10 +13,10 @@ from rich.table import Table
 from sqlalchemy import select
 
 from ledgerly.db import create_all, get_sessionmaker
-from ledgerly.models import Account, Transaction, User
+from ledgerly.models import Account, Budget, Category, Transaction, User
 from ledgerly.schemas.auth import UserCreate
-from ledgerly.services import currency, nl_query, reports
-from ledgerly.services.importer import ImportFormatError, import_rows, parse_csv
+from ledgerly.services import currency, nl_query, recurring, reports
+from ledgerly.services.importer import ImportFormatError, ParsedRow, import_rows, parse_csv
 
 app = typer.Typer(help="Ledgerly: AI-powered personal finance.", no_args_is_help=True)
 rates_app = typer.Typer(help="Currency exchange rates.")
@@ -129,6 +131,76 @@ def ask(email: str, question: str) -> None:
         async with get_sessionmaker()() as session:
             result = await nl_query.answer(session, user.id, question)
         console.print(result.answer)
+
+    asyncio.run(run())
+
+
+@app.command("detect-recurring")
+def detect_recurring(email: str) -> None:
+    """Find subscriptions and bills in a user's history."""
+
+    async def run() -> None:
+        user = await _user(email)
+        async with get_sessionmaker()() as session:
+            found = await recurring.detect_and_save(session, user.id)
+        for item in found:
+            console.print(
+                f"{item.merchant}: {item.amount} every {item.interval_days} days, next {item.next_due}"
+            )
+        console.print(f"[bold]{len(found)}[/bold] new recurring payments.")
+
+    asyncio.run(run())
+
+
+@app.command("seed-demo")
+def seed_demo(email: str = "demo@ledgerly.dev", password: str = "demo-password", months: int = 6) -> None:
+    """Create a demo user with a few months of realistic transactions."""
+    from ledgerly.api.auth import register_user
+
+    rng = random.Random(42)
+
+    async def run() -> None:
+        await create_all()
+        async with get_sessionmaker()() as session:
+            user = await session.scalar(select(User).where(User.email == email))
+            if user is None:
+                user = await register_user(
+                    session, UserCreate(email=email, password=password, full_name="Demo")
+                )
+            account = Account(user_id=user.id, name="Everyday", opening_balance=Decimal("2500"))
+            session.add(account)
+            await session.commit()
+            today = date.today()
+            rows: list[ParsedRow] = []
+            for day in range(months * 30, -1, -1):
+                d = today - timedelta(days=day)
+                if d.day == 1:
+                    rows.append(ParsedRow(d, "ACME CORP PAYROLL", Decimal("4200.00")))
+                    rows.append(ParsedRow(d, "RENT MAIN STREET APTS", Decimal("-1350.00")))
+                if d.day == 5:
+                    rows.append(ParsedRow(d, "NETFLIX.COM", Decimal("-15.49")))
+                    rows.append(ParsedRow(d, "SPOTIFY P1234", Decimal("-10.99")))
+                if d.weekday() == 5:
+                    rows.append(
+                        ParsedRow(d, "WHOLE FOODS MARKET #102", Decimal(f"-{rng.uniform(60, 140):.2f}"))
+                    )
+                if rng.random() < 0.4:
+                    place = rng.choice(["STARBUCKS #881", "UBER *TRIP", "CHIPOTLE 2231", "SHELL OIL 5521"])
+                    rows.append(ParsedRow(d, place, Decimal(f"-{rng.uniform(4, 45):.2f}")))
+            rows.append(ParsedRow(today - timedelta(days=3), "BEST BUY 00123 LAPTOP", Decimal("-1899.00")))
+            await import_rows(session, user.id, account, rows)
+            dining = await session.scalar(
+                select(Category).where(Category.user_id == user.id, Category.name == "Dining")
+            )
+            groceries = await session.scalar(
+                select(Category).where(Category.user_id == user.id, Category.name == "Groceries")
+            )
+            for cat, limit in ((dining, "250"), (groceries, "450")):
+                if cat is not None:
+                    session.add(Budget(user_id=user.id, category_id=cat.id, monthly_limit=Decimal(limit)))
+            await session.commit()
+            await recurring.detect_and_save(session, user.id)
+        console.print(f"[green]Demo data ready.[/green] Sign in as {email} / {password}")
 
     asyncio.run(run())
 
