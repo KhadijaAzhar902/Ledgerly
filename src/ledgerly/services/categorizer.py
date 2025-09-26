@@ -42,6 +42,7 @@ DEFAULT_CATEGORIES: dict[str, tuple[CategoryKind, str, tuple[str, ...]]] = {
             "starbucks",
             "mcdonald",
             "pizza",
+            "chipotle",
             "burger",
             "uber eats",
             "doordash",
