@@ -78,3 +78,35 @@ async def test_top_merchants(client: httpx.AsyncClient, auth: dict[str, str], ac
         "/api/v1/reports/merchants", params={"start": "2027-05-01", "end": "2027-05-31"}, headers=auth
     )
     assert r.json()[0] == {"merchant": "Ikea", "count": 1, "total": "100.00"}
+
+
+async def test_reports_convert_to_base_currency(
+    client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    """A user with USD and EUR accounts sees every total in USD (default rate: 0.92 EUR per USD)."""
+    r = await client.post("/api/v1/accounts", json={"name": "Euro", "currency": "EUR"}, headers=auth)
+    eur = r.json()["id"]
+    await add_tx(client, auth, account_id, "2027-05-02", "-100.00", "Whole Foods")
+    await add_tx(client, auth, eur, "2027-05-03", "-92.00", "Lidl Berlin")
+    await add_tx(client, auth, eur, "2027-05-04", "920.00", "ACME PAYROLL")
+
+    data = (await client.get("/api/v1/reports/monthly", params={"month": "2027-05-20"}, headers=auth)).json()
+    assert data["income"] == "1000.00"
+    assert data["expenses"] == "200.00"
+    assert data["by_category"] == [
+        {"category_id": data["by_category"][0]["category_id"], "category": "Groceries", "total": "200.00"}
+    ]
+
+    cats = await _cats(client, auth)
+    await client.post(
+        "/api/v1/budgets", json={"category_id": cats["Groceries"], "monthly_limit": "400"}, headers=auth
+    )
+    status = (await client.get("/api/v1/budgets/status", params={"month": "2027-05-20"}, headers=auth)).json()
+    assert status[0]["spent"] == "200.00"
+
+    r = await client.post(
+        "/api/v1/insights/chat",
+        json={"question": "how much did I spend on groceries in May 2027?"},
+        headers=auth,
+    )
+    assert r.json()["value"] == "200.00"
