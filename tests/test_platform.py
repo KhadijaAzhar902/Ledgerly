@@ -1,4 +1,4 @@
-"""Account management, security settings and live alerts."""
+"""Account management, security settings, live alerts, background jobs and rate refresh."""
 
 from decimal import Decimal
 
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ledgerly.config import Settings
 from ledgerly.services import currency
 from ledgerly.services.notifications import ConnectionManager
+from ledgerly.workers import tasks
 from tests.conftest import add_tx, register_and_login
 
 PASSWORD = "correct-horse-battery"
@@ -79,6 +80,13 @@ async def test_connection_manager_drops_dead_sockets() -> None:
     manager._sockets[1].add(Dead())  # type: ignore[arg-type]
     assert await manager.send(1, {"type": "x"}) == 0
     assert manager.connected(1) == 0
+
+
+async def test_nightly_job(client: httpx.AsyncClient, auth: dict[str, str], account_id: int) -> None:
+    for amount in ("-40", "-42", "-38", "-41", "-39", "-44", "-600"):
+        await add_tx(client, auth, account_id, "2027-05-02", amount, "Whole Foods")
+    stats = await tasks.nightly({})
+    assert stats["anomalies"] == 1
 
 
 async def test_refresh_rates(session: AsyncSession) -> None:
