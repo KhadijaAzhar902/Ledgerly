@@ -45,6 +45,11 @@ class CategoryCreate(BaseModel):
     parent_id: int | None = None
 
 
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+
+
 class CategoryOut(ORMModel):
     id: int
     name: str

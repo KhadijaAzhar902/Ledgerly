@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ledgerly.deps import CurrentUser, SessionDep, get_owned
 from ledgerly.models import Category, CategoryRule
-from ledgerly.schemas.finance import CategoryCreate, CategoryOut, RuleCreate, RuleOut
+from ledgerly.schemas.finance import CategoryCreate, CategoryOut, CategoryUpdate, RuleCreate, RuleOut
 
 router = APIRouter(tags=["categories"])
 
@@ -23,6 +23,22 @@ async def create_category(data: CategoryCreate, user: CurrentUser, session: Sess
         await get_owned(session, Category, data.parent_id, user)
     category = Category(user_id=user.id, **data.model_dump())
     session.add(category)
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "You already have a category with this name") from exc
+    return category
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryOut)
+async def update_category(
+    category_id: int, data: CategoryUpdate, user: CurrentUser, session: SessionDep
+) -> Category:
+    category = await get_owned(session, Category, category_id, user)
+    for field, value in data.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(category, field, value)
     try:
         await session.commit()
     except IntegrityError as exc:

@@ -40,6 +40,16 @@ async def test_delete_account_removes_data(
     assert r.json()["total"] == 0
 
 
+async def test_update_category(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+    cats = {c["name"]: c["id"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    r = await client.patch(
+        f"/api/v1/categories/{cats['Dining']}", json={"name": "Eating out", "color": "#112233"}, headers=auth
+    )
+    assert r.json()["name"] == "Eating out"
+    r = await client.patch(f"/api/v1/categories/{cats['Rent']}", json={"name": "Eating out"}, headers=auth)
+    assert r.status_code == 409
+
+
 def test_production_needs_real_secret() -> None:
     with pytest.raises(ValidationError):
         Settings(environment="production")
