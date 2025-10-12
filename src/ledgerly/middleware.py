@@ -1,12 +1,14 @@
-"""Request IDs, access logging and security headers."""
+"""Request IDs, access logging, security headers and a simple per-client rate limit."""
 
 import logging
 import time
 import uuid
+from collections import defaultdict, deque
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp
 
 log = logging.getLogger("ledgerly.access")
 
@@ -34,3 +36,28 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             extra={"request_id": request_id},
         )
         return response
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """Sliding one-minute window per client IP. Use a Redis limiter when running several workers."""
+
+    def __init__(self, app: ASGIApp, per_minute: int) -> None:
+        super().__init__(app)
+        self.per_minute = per_minute
+        self.hits: dict[str, deque[float]] = defaultdict(deque)
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if self.per_minute <= 0 or not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        client = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        window = self.hits[client]
+        while window and now - window[0] > 60:
+            window.popleft()
+        if len(window) >= self.per_minute:
+            retry = int(60 - (now - window[0])) + 1
+            return JSONResponse(
+                {"detail": "Too many requests"}, status_code=429, headers={"Retry-After": str(retry)}
+            )
+        window.append(now)
+        return await call_next(request)

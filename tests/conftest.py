@@ -4,6 +4,7 @@ from pathlib import Path
 
 os.environ["LEDGERLY_ENVIRONMENT"] = "test"
 os.environ["LEDGERLY_AI_ENABLED"] = "false"
+os.environ["LEDGERLY_RATE_LIMIT_PER_MINUTE"] = "0"
 
 import httpx
 import pytest

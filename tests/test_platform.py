@@ -4,11 +4,13 @@ from decimal import Decimal
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ledgerly.config import Settings
+from ledgerly.middleware import RateLimitMiddleware
 from ledgerly.services import currency
 from ledgerly.services.notifications import ConnectionManager
 from ledgerly.workers import tasks
@@ -54,6 +56,19 @@ def test_production_needs_real_secret() -> None:
     with pytest.raises(ValidationError):
         Settings(environment="production")
     Settings(environment="production", secret_key="x" * 48)
+
+
+def test_rate_limit() -> None:
+    app = FastAPI()
+    app.add_middleware(RateLimitMiddleware, per_minute=2)
+
+    @app.get("/api/thing")
+    def thing() -> dict[str, bool]:
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        assert [client.get("/api/thing").status_code for _ in range(3)] == [200, 200, 429]
+        assert "Retry-After" in client.get("/api/thing").headers
 
 
 def test_websocket_alerts() -> None:

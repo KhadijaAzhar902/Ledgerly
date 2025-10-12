@@ -35,6 +35,7 @@ class Settings(BaseSettings):
 
     budget_alert_thresholds: list[int] = [80, 100]
     anomaly_z_threshold: float = 3.5
+    rate_limit_per_minute: int = 120
 
     @model_validator(mode="after")
     def _require_real_secret(self) -> Self:

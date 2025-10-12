@@ -13,7 +13,7 @@ from ledgerly.api import api_router, live
 from ledgerly.config import get_settings
 from ledgerly.db import create_all, get_engine
 from ledgerly.logging_config import setup_logging
-from ledgerly.middleware import RequestContextMiddleware
+from ledgerly.middleware import RateLimitMiddleware, RequestContextMiddleware
 from ledgerly.web.routes import router as web_router
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
         description="Personal finance with AI receipt reading, auto-categorization and a finance assistant.",
         lifespan=lifespan,
     )
+    app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(api_router)
     app.include_router(live.router)
