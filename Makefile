@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test run worker
+.PHONY: install lint format typecheck test run worker migrate
 
 install:
 	uv venv && uv pip install -e ".[dev]"
@@ -21,3 +21,6 @@ run:
 
 worker:
 	arq ledgerly.workers.tasks.WorkerSettings
+
+migrate:
+	alembic upgrade head

@@ -35,7 +35,7 @@ async def _connect_queue() -> object | None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     if settings.environment == "development":
-        await create_all()
+        await create_all()  # production uses `alembic upgrade head`
     app.state.arq = await _connect_queue() if settings.environment != "test" else None
     yield
     if app.state.arq is not None:
