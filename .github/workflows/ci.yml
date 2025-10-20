@@ -46,3 +46,10 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
           uv run alembic downgrade base
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ledgerly:ci .
