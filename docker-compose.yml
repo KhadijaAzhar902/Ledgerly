@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ledgerly
+      POSTGRES_PASSWORD: ledgerly
+      POSTGRES_DB: ledgerly
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerly"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      LEDGERLY_DATABASE_URL: postgresql+asyncpg://ledgerly:ledgerly@db:5432/ledgerly
+      LEDGERLY_REDIS_URL: redis://redis:6379/0
+      LEDGERLY_UPLOAD_DIR: /app/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  worker:
+    build: .
+    command: ["arq", "ledgerly.workers.tasks.WorkerSettings"]
+    env_file: .env
+    environment:
+      LEDGERLY_DATABASE_URL: postgresql+asyncpg://ledgerly:ledgerly@db:5432/ledgerly
+      LEDGERLY_REDIS_URL: redis://redis:6379/0
+      LEDGERLY_UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  uploads:
