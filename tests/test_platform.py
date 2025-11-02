@@ -122,3 +122,36 @@ async def test_refresh_rates(session: AsyncSession) -> None:
     assert count == 2
     rates = await currency.get_rates(session)
     assert rates["EUR"] == Decimal("0.9")
+
+
+async def test_worker_events_reach_sockets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """publish() in the worker -> Redis message -> forward() -> the user's sockets."""
+    from ledgerly.services import notifications
+
+    sent: list[tuple[int, dict[str, object]]] = []
+
+    class Target:
+        async def send(self, user_id: int, event: dict[str, object]) -> int:
+            sent.append((user_id, event))
+            return 1
+
+    class FakeRedis:
+        def __init__(self) -> None:
+            self.published: list[tuple[str, str]] = []
+
+        async def publish(self, channel: str, message: str) -> int:
+            self.published.append((channel, message))
+            return 1
+
+    redis = FakeRedis()
+    await notifications.publish(redis, 7, {"type": "budget_alert", "threshold": 80})
+    await notifications.publish(None, 7, {"type": "ignored"})  # no Redis: silently skipped
+    assert [c for c, _ in redis.published] == [notifications.CHANNEL]
+
+    async def messages():  # type: ignore[no-untyped-def]
+        yield {"type": "subscribe", "data": 1}
+        yield {"type": "message", "data": redis.published[0][1]}
+        yield {"type": "message", "data": "not json"}
+
+    await notifications.forward(messages(), Target())  # type: ignore[arg-type]
+    assert sent == [(7, {"type": "budget_alert", "threshold": 80})]

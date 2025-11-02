@@ -1,5 +1,7 @@
 """FastAPI application factory.  Run with:  uvicorn ledgerly.main:app --reload"""
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -14,6 +16,7 @@ from ledgerly.config import get_settings
 from ledgerly.db import create_all, get_engine
 from ledgerly.logging_config import setup_logging
 from ledgerly.middleware import RateLimitMiddleware, RequestContextMiddleware
+from ledgerly.services.notifications import relay
 from ledgerly.web.routes import router as web_router
 
 log = logging.getLogger(__name__)
@@ -37,7 +40,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.environment == "development":
         await create_all()  # production uses `alembic upgrade head`
     app.state.arq = await _connect_queue() if settings.environment != "test" else None
+    relay_task = asyncio.create_task(relay(app.state.arq)) if app.state.arq is not None else None
     yield
+    if relay_task is not None:
+        relay_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await relay_task
     if app.state.arq is not None:
         await app.state.arq.aclose()
     await get_engine().dispose()

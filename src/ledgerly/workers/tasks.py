@@ -13,6 +13,7 @@ from ledgerly.db import get_sessionmaker
 from ledgerly.models import Receipt, Transaction, User
 from ledgerly.services import anomalies, budgets, receipts, recurring
 from ledgerly.services.categorizer import categorize
+from ledgerly.services.notifications import publish
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +24,9 @@ async def process_receipt(ctx: dict[str, Any], receipt_id: int) -> str:
         if receipt is None:
             return "missing"
         await receipts.process(session, receipt)
+        await publish(
+            ctx.get("redis"), receipt.user_id, {"type": "receipt", "id": receipt.id, "status": receipt.status}
+        )
         return str(receipt.status)
 
 
@@ -51,7 +55,10 @@ async def nightly(ctx: dict[str, Any]) -> dict[str, int]:
         for user_id in list(await session.scalars(select(User.id))):
             stats["detected"] += len(await recurring.detect_and_save(session, user_id))
             stats["anomalies"] += len(await anomalies.detect(session, user_id))
-            stats["alerts"] += len(await budgets.check_alerts(session, user_id, today))
+            alerts = await budgets.check_alerts(session, user_id, today)
+            for alert in alerts:
+                await publish(ctx.get("redis"), user_id, alert)
+            stats["alerts"] += len(alerts)
     log.info("nightly run: %s", stats)
     return stats
 

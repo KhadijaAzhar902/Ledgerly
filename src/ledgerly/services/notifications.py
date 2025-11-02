@@ -1,10 +1,20 @@
-"""Push live events (budget alerts, finished receipts) to a user's open WebSockets."""
+"""Push live events (budget alerts, finished receipts) to a user's open WebSockets.
+
+Events raised inside the API process go straight to `manager`. Events raised in the ARQ worker
+(a separate process) are published to a Redis channel; the API relays them to the sockets.
+"""
 
 import json
+import logging
 from collections import defaultdict
-from typing import Any
+from collections.abc import AsyncIterator
+from typing import Any, Protocol
 
 from fastapi import WebSocket
+
+log = logging.getLogger(__name__)
+
+CHANNEL = "ledgerly:events"
 
 
 class ConnectionManager:
@@ -39,3 +49,36 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+
+
+class Publisher(Protocol):
+    async def publish(self, channel: str, message: str) -> Any: ...
+
+
+async def publish(redis: Publisher | None, user_id: int, event: dict[str, Any]) -> None:
+    """Send an event from the worker to the API processes. No-op without Redis."""
+    if redis is None:
+        return
+    await redis.publish(CHANNEL, json.dumps({"user_id": user_id, "event": event}, default=str))
+
+
+async def forward(messages: AsyncIterator[dict[str, Any]], target: ConnectionManager) -> None:
+    """Deliver relayed events to local sockets, skipping anything malformed."""
+    async for message in messages:
+        if message.get("type") != "message":
+            continue
+        try:
+            data = json.loads(message["data"])
+            await target.send(int(data["user_id"]), dict(data["event"]))
+        except (ValueError, KeyError, TypeError) as exc:
+            log.warning("dropping malformed event: %s", exc)
+
+
+async def relay(redis: Any) -> None:
+    """Run in the API process for as long as it lives: Redis channel -> WebSockets."""
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(CHANNEL)
+    try:
+        await forward(pubsub.listen(), manager)
+    finally:
+        await pubsub.aclose()
