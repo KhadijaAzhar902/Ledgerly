@@ -35,6 +35,11 @@ services:
   worker:
     build: .
     command: ["arq", "ledgerly.workers.tasks.WorkerSettings"]
+    healthcheck:
+      test: ["CMD", "arq", "--check", "ledgerly.workers.tasks.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
     env_file: .env
     environment:
       LEDGERLY_DATABASE_URL: postgresql+asyncpg://ledgerly:ledgerly@db:5432/ledgerly

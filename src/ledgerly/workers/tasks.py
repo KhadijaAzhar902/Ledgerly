@@ -68,3 +68,4 @@ class WorkerSettings:
     cron_jobs = [cron(nightly, hour=2, minute=0), cron(categorize_pending, minute={0, 30})]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 10
+    health_check_interval = 30  # `arq --check` reads this key (used by the Docker health check)
