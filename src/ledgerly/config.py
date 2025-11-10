@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     anomaly_z_threshold: float = 3.5
     rate_limit_per_minute: int = 120
 
+    # OpenTelemetry: an OTLP/HTTP collector URL turns tracing on (needs the otel extra).
+    otel_endpoint: str = ""
+    otel_service_name: str = "ledgerly"
+
     @model_validator(mode="after")
     def _require_real_secret(self) -> Self:
         if self.environment == "production" and self.secret_key == DEV_SECRET:

@@ -155,3 +155,39 @@ async def test_worker_events_reach_sockets(monkeypatch: pytest.MonkeyPatch) -> N
 
     await notifications.forward(messages(), Target())  # type: ignore[arg-type]
     assert sent == [(7, {"type": "budget_alert", "threshold": 80})]
+
+
+def test_tracing_off_without_endpoint() -> None:
+    from ledgerly.db import get_engine
+    from ledgerly.telemetry import setup_tracing
+
+    assert setup_tracing(FastAPI(), get_engine()) is False
+
+
+async def test_tracing_records_request_and_query_spans() -> None:
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from ledgerly.api.live import router
+    from ledgerly.db import get_engine
+    from ledgerly.telemetry import setup_tracing
+
+    exporter = InMemorySpanExporter()
+    app = FastAPI()
+    app.include_router(router)
+
+    @app.get("/api/traced")
+    async def traced() -> dict[str, str]:
+        from sqlalchemy import text
+
+        from ledgerly.db import get_sessionmaker
+
+        async with get_sessionmaker()() as s:
+            await s.execute(text("SELECT 1"))
+        return {"ok": "yes"}
+
+    assert setup_tracing(app, get_engine(), exporter=exporter)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        assert (await c.get("/api/traced")).status_code == 200
+    names = {span.name for span in exporter.get_finished_spans()}
+    assert "GET /api/traced" in names
+    assert any(name.startswith("SELECT") or name == "connect" for name in names)

@@ -17,6 +17,7 @@ from ledgerly.db import create_all, get_engine
 from ledgerly.logging_config import setup_logging
 from ledgerly.middleware import RateLimitMiddleware, RequestContextMiddleware
 from ledgerly.services.notifications import relay
+from ledgerly.telemetry import setup_tracing
 from ledgerly.web.routes import router as web_router
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(live.router)
     app.include_router(web_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
+    setup_tracing(app, get_engine())
     return app
 
 
