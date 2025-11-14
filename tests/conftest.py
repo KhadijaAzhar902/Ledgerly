@@ -19,8 +19,13 @@ from ledgerly.models import Base
 async def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
     monkeypatch.setenv("LEDGERLY_UPLOAD_DIR", str(tmp_path / "uploads"))
     get_settings.cache_clear()
-    engine = configure_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    # Set LEDGERLY_TEST_DATABASE_URL (for example a PostgreSQL URL) to run against another database.
+    external = os.environ.get("LEDGERLY_TEST_DATABASE_URL")
+    url = external or f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"
+    # Some tests run the app in a second event loop (TestClient); unpooled connections can't leak across.
+    engine = configure_engine(url, pooled=not external)
     async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
