@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # AI features are optional: without a key Ledgerly uses its rule-based fallbacks.
     ai_enabled: bool = False
     ai_model: str = "claude-opus-5-5"
+    # Used only when the main model fails for a technical reason, never after a refusal.
+    ai_fallback_model: str = "claude-sonnet-5-5"
     ai_timeout_seconds: float = 60.0
 
     budget_alert_thresholds: list[int] = [80, 100]
