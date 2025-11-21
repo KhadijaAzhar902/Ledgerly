@@ -90,6 +90,11 @@ async def _call(
         raise _Transient("could not reach the Claude API") from exc
     except anthropic.AnthropicError as exc:
         raise AIUnavailable(str(exc)) from exc
+    except TypeError as exc:
+        # The SDK raises TypeError when no API key, token or `ant auth login` profile is found.
+        if "authentication" not in str(exc).lower():
+            raise
+        raise AIUnavailable("no Claude credentials: run `ant auth login` or set ANTHROPIC_API_KEY") from exc
 
     if response.stop_reason == "refusal":
         category = getattr(response.stop_details, "category", None) if response.stop_details else None

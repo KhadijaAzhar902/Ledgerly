@@ -120,3 +120,19 @@ async def test_refused_receipt_falls_back_to_rules(
     r = await client.post("/api/v1/receipts", data={"account_id": account_id}, files=files, headers=auth)
     assert r.json()["status"] == "failed"
     assert scripted["calls"] == ["claude-opus-5-5"]
+
+
+async def test_missing_credentials_is_unavailable(scripted: dict[str, Any]) -> None:
+    """With AI on but no key or profile, the SDK raises TypeError; callers must get AIUnavailable."""
+    scripted["script"]["claude-opus-5-5"] = TypeError(
+        '"Could not resolve authentication method. Expected one of api_key, auth_token, or credentials"'
+    )
+    with pytest.raises(ai.AIUnavailable, match="credentials"):
+        await ask()
+    assert scripted["calls"] == ["claude-opus-5-5"]
+
+
+async def test_other_type_errors_are_not_hidden(scripted: dict[str, Any]) -> None:
+    scripted["script"]["claude-opus-5-5"] = TypeError("unexpected keyword argument")
+    with pytest.raises(TypeError):
+        await ask()
