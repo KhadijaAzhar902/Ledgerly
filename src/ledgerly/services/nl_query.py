@@ -25,6 +25,7 @@ from ledgerly.services.reports import spending_by_category, top_merchants
 
 log = logging.getLogger(__name__)
 
+DECLINED = "Sorry, I can't help with that question. Try asking about your spending, income or merchants."
 
 Metric = Literal["spent", "income", "count", "average", "top_merchants", "by_category"]
 MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
@@ -191,6 +192,9 @@ async def answer(
         try:
             spec = await parse_with_ai(question, today, categories)
             used_ai = True
+        except ai.AIRefused:
+            # A refusal is final: answer that it was declined instead of working around it.
+            return ChatResponse(answer=DECLINED, query={}, used_ai=True)
         except (ai.AIUnavailable, ValueError) as exc:
             log.info("falling back to rule-based parser: %s", exc)
     if spec is None:

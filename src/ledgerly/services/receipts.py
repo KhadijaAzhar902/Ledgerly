@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import logging
 import re
 import uuid
 from datetime import date
@@ -18,6 +19,8 @@ from ledgerly.config import get_settings
 from ledgerly.models import Account, Receipt, ReceiptStatus, Transaction, TransactionSource
 from ledgerly.services.categorizer import categorize
 from ledgerly.services.merchants import normalize_merchant
+
+log = logging.getLogger(__name__)
 
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 ALLOWED_TYPES = IMAGE_TYPES | {"application/pdf", "text/plain"}
@@ -78,11 +81,21 @@ async def extract(path: Path, content_type: str) -> dict[str, Any]:
         text = data.decode("utf-8", errors="replace")
         if not ai.ai_enabled():
             return parse_text_receipt(text)
-        block: dict[str, Any] = {"type": "text", "text": f"Receipt text:\n{text}"}
-    else:
-        encoded = base64.standard_b64encode(data).decode("ascii")
-        kind = "document" if content_type == "application/pdf" else "image"
-        block = {"type": kind, "source": {"type": "base64", "media_type": content_type, "data": encoded}}
+        try:
+            return await _extract_with_ai({"type": "text", "text": f"Receipt text:\n{text}"})
+        except ai.AIRefused:
+            raise  # a refusal is final: do not work around it
+        except ai.AIUnavailable as exc:
+            log.info("AI unavailable, reading the text receipt with patterns: %s", exc)
+            return parse_text_receipt(text)
+    encoded = base64.standard_b64encode(data).decode("ascii")
+    kind = "document" if content_type == "application/pdf" else "image"
+    return await _extract_with_ai(
+        {"type": kind, "source": {"type": "base64", "media_type": content_type, "data": encoded}}
+    )
+
+
+async def _extract_with_ai(block: dict[str, Any]) -> dict[str, Any]:
     content = [block, {"type": "text", "text": "Extract this receipt."}]
     return await ai.structured(system=RECEIPT_SYSTEM, content=content, schema=RECEIPT_SCHEMA)
 

@@ -111,15 +111,54 @@ async def test_bad_output_is_unavailable(scripted: dict[str, Any], text: str, st
     assert scripted["calls"] == ["claude-opus-5-5"]
 
 
-async def test_refused_receipt_falls_back_to_rules(
+async def test_refused_receipt_is_failed_not_worked_around(
     scripted: dict[str, Any], client: httpx.AsyncClient, auth: dict[str, str], account_id: int
 ) -> None:
-    """A refusal on a text receipt leaves the receipt failed; no other model is asked."""
+    """A refusal leaves the receipt failed: no other model, and no pattern parsing either."""
     scripted["script"] = {"claude-opus-5-5": reply(stop_reason="refusal"), "claude-sonnet-5-5": reply()}
     files = {"file": ("r.txt", b"SHOP\nTOTAL 5.00\n", "text/plain")}
     r = await client.post("/api/v1/receipts", data={"account_id": account_id}, files=files, headers=auth)
     assert r.json()["status"] == "failed"
+    assert r.json()["transaction_id"] is None
     assert scripted["calls"] == ["claude-opus-5-5"]
+
+
+async def test_text_receipt_uses_patterns_when_ai_is_down(
+    scripted: dict[str, Any], client: httpx.AsyncClient, auth: dict[str, str], account_id: int
+) -> None:
+    """When both models are down, a text receipt is still read, with the pattern parser."""
+    down = status_error(anthropic.InternalServerError, 529)
+    scripted["script"] = {"claude-opus-5-5": down, "claude-sonnet-5-5": down}
+    files = {"file": ("r.txt", b"SHOP\n2027-05-02\nTOTAL 5.00\n", "text/plain")}
+    r = await client.post("/api/v1/receipts", data={"account_id": account_id}, files=files, headers=auth)
+    body = r.json()
+    assert body["status"] == "processed"
+    assert body["total"] == "5.00"
+    # Both models were tried for the receipt (then once more by the categorizer for the new expense).
+    assert scripted["calls"][:2] == ["claude-opus-5-5", "claude-sonnet-5-5"]
+
+
+async def test_refused_question_is_declined(
+    scripted: dict[str, Any], client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    """The assistant says it declined; it does not answer with the rule-based parser instead."""
+    scripted["script"] = {"claude-opus-5-5": reply(stop_reason="refusal"), "claude-sonnet-5-5": reply()}
+    r = await client.post("/api/v1/insights/chat", json={"question": "how much did I spend?"}, headers=auth)
+    body = r.json()
+    assert body["answer"].startswith("Sorry, I can't help")
+    assert body["query"] == {}
+    assert scripted["calls"] == ["claude-opus-5-5"]
+
+
+async def test_question_uses_rules_when_ai_is_down(
+    scripted: dict[str, Any], client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    down = status_error(anthropic.InternalServerError, 503)
+    scripted["script"] = {"claude-opus-5-5": down, "claude-sonnet-5-5": down}
+    r = await client.post("/api/v1/insights/chat", json={"question": "how much did I spend?"}, headers=auth)
+    body = r.json()
+    assert body["used_ai"] is False
+    assert body["query"]["metric"] == "spent"
 
 
 async def test_missing_credentials_is_unavailable(scripted: dict[str, Any]) -> None:
