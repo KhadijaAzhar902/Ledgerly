@@ -10,6 +10,7 @@ router = APIRouter()
 
 
 @router.get("/health", tags=["system"])
+@router.head("/health", include_in_schema=False)  # uptime monitors often send HEAD
 async def health(session: SessionDep) -> dict[str, str]:
     try:
         await session.execute(text("SELECT 1"))

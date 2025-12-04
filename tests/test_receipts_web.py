@@ -53,6 +53,9 @@ async def test_health_and_headers(client: httpx.AsyncClient) -> None:
     assert r.json()["status"] == "ok"
     assert r.headers["X-Content-Type-Options"] == "nosniff"
     assert "X-Request-ID" in r.headers
+    head = await client.head("/health")  # uptime monitors often use HEAD
+    assert head.status_code == 200
+    assert head.content == b""
 
 
 async def test_web_login_and_dashboard(
