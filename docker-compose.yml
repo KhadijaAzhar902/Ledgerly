@@ -1,9 +1,20 @@
+# Ledgerly: PostgreSQL, Redis, the API and the background worker.
+#   docker compose up -d --build
+#   docker compose exec api alembic upgrade head
+# For HTTPS, add the Caddy overlay: see docs/deployment.md.
+
+x-app-env: &app-env
+  LEDGERLY_DATABASE_URL: postgresql+asyncpg://ledgerly:${POSTGRES_PASSWORD:-ledgerly}@db:5432/ledgerly
+  LEDGERLY_REDIS_URL: redis://redis:6379/0
+  LEDGERLY_UPLOAD_DIR: /app/uploads
+
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ledgerly
-      POSTGRES_PASSWORD: ledgerly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledgerly}
       POSTGRES_DB: ledgerly
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -14,14 +25,21 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
 
   api:
     build: .
+    restart: unless-stopped
     env_file: .env
     environment:
-      LEDGERLY_DATABASE_URL: postgresql+asyncpg://ledgerly:ledgerly@db:5432/ledgerly
-      LEDGERLY_REDIS_URL: redis://redis:6379/0
-      LEDGERLY_UPLOAD_DIR: /app/uploads
+      <<: *app-env
+      # Which proxies may set X-Forwarded-For. The Caddy overlay sets "*", because there
+      # only Caddy can reach the API; never use "*" while port 8000 is published.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     ports:
       - "8000:8000"
     volumes:
@@ -30,10 +48,11 @@ services:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
 
   worker:
     build: .
+    restart: unless-stopped
     command: ["arq", "ledgerly.workers.tasks.WorkerSettings"]
     healthcheck:
       test: ["CMD", "arq", "--check", "ledgerly.workers.tasks.WorkerSettings"]
@@ -42,13 +61,14 @@ services:
       start_period: 20s
     env_file: .env
     environment:
-      LEDGERLY_DATABASE_URL: postgresql+asyncpg://ledgerly:ledgerly@db:5432/ledgerly
-      LEDGERLY_REDIS_URL: redis://redis:6379/0
-      LEDGERLY_UPLOAD_DIR: /app/uploads
+      <<: *app-env
     volumes:
       - uploads:/app/uploads
     depends_on:
-      - api
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:
