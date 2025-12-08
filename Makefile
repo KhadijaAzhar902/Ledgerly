@@ -8,6 +8,7 @@ lint:
 	ruff check src tests
 	ruff format --check src tests
 	mypy src
+	python scripts/export_openapi.py --check
 
 format:
 	ruff check --fix src tests
