@@ -5,14 +5,14 @@ install:
 	pre-commit install
 
 lint:
-	ruff check src tests
-	ruff format --check src tests
+	ruff check src tests scripts migrations
+	ruff format --check src tests scripts migrations
 	mypy src
 	python scripts/export_openapi.py --check
 
 format:
-	ruff check --fix src tests
-	ruff format src tests
+	ruff check --fix src tests scripts migrations
+	ruff format src tests scripts migrations
 
 test:
 	pytest --cov --cov-report=term-missing
