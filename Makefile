@@ -1,7 +1,7 @@
-.PHONY: install lint format typecheck test run worker migrate docker
+.PHONY: install lint format typecheck test run worker migrate docs docker
 
 install:
-	uv venv && uv pip install -e ".[dev]"
+	uv venv && uv pip install -e ".[dev,docs]"
 	pre-commit install
 
 lint:
@@ -25,6 +25,9 @@ worker:
 
 migrate:
 	alembic upgrade head
+
+docs:
+	mkdocs serve
 
 docker:
 	docker compose up --build
