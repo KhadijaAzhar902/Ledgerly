@@ -7,3 +7,4 @@ flags unusual spending, tracks your investments, and answers questions about you
 Your data stays on your own server. AI features are optional and every one of them has a non-AI fallback.
 
 - New here? Start with [Getting started](getting-started.md).
+- Want to know how it fits together? Read [Architecture](architecture.md).
