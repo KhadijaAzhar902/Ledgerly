@@ -8,3 +8,4 @@ Your data stays on your own server. AI features are optional and every one of th
 
 - New here? Start with [Getting started](getting-started.md).
 - Want to know how it fits together? Read [Architecture](architecture.md).
+- Building against it? See the [API](api.md) guide, or open `/docs` on a running server.

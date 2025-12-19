@@ -13,6 +13,7 @@ nav:
   - Getting started: getting-started.md
   - Architecture: architecture.md
   - AI features: ai.md
+  - API reference: api.md
 markdown_extensions:
   - admonition
   - pymdownx.superfences:
